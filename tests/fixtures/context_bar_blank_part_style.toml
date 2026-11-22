@@ -1,0 +1,10 @@
+[cship]
+lines = ["$cship.context_bar"]
+
+[cship.context_bar]
+filled_text        = "CONTEXT WINDOW"
+filled_style       = "  "
+track_style        = "dimmed"
+critical_threshold = 85
+critical_style     = "bold red"
+format             = "[CTX $value tokens](italic)"

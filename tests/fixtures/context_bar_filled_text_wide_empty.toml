@@ -1,0 +1,7 @@
+[cship]
+lines = ["$cship.context_bar"]
+
+[cship.context_bar]
+# leading combining accent is dropped; wide empty_char pads with a space
+filled_text = "́CONTEXT"
+empty_char  = "⬜"
