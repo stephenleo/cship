@@ -368,6 +368,66 @@ fn test_context_bar_filled_text_reveals_styled_text_from_toml() {
     assert!(stdout.contains("90%"), "expected '90%': {stdout:?}");
 }
 
+/// Renders `$cship.context_bar` from `config` with `context_high.json`
+/// (used_percentage = 90.0) on stdin and returns stdout without its trailing newline.
+fn render_context_bar_at_90(config: &str) -> String {
+    let json = std::fs::read_to_string("tests/fixtures/context_high.json").unwrap();
+    let output = cship()
+        .args(["--config", config])
+        .write_stdin(json)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .trim_end_matches('\n')
+        .to_string()
+}
+
+#[test]
+fn test_context_bar_filled_text_control_chars_are_removed_end_to_end() {
+    // filled_text = "\x1b[1mCTX\nWIN": ESC and LF are removed, leaving 9 slots;
+    // at 90% 8 show. No escape sequence or line break may reach the status line.
+    let stdout = render_context_bar_at_90("tests/fixtures/context_bar_filled_text_control.toml");
+    assert_eq!(stdout, "[1mCTXWI░ 90%");
+}
+
+#[test]
+fn test_context_bar_filled_text_wide_empty_char_keeps_width_end_to_end() {
+    // The leading U+0301 is dropped (7 slots); at 90% 6 show, and the 1-column
+    // track can't hold a 2-column `⬜`, so it is padded with a space.
+    let stdout = render_context_bar_at_90("tests/fixtures/context_bar_filled_text_wide_empty.toml");
+    assert_eq!(stdout, "CONTEX  90%");
+}
+
+#[test]
+fn test_context_bar_full_at_inf_falls_back_to_100_end_to_end() {
+    let stdout = render_context_bar_at_90("tests/fixtures/context_bar_full_at_inf.toml");
+    assert_eq!(stdout, "█████████░ 90%");
+}
+
+#[test]
+fn test_context_bar_full_at_above_100_is_kept_end_to_end() {
+    // 90 / 150 * 10 = 6 filled slots
+    let stdout = render_context_bar_at_90("tests/fixtures/context_bar_full_at_150.toml");
+    assert_eq!(stdout, "██████░░░░ 90%");
+}
+
+#[test]
+fn test_context_bar_blank_part_style_keeps_threshold_style_end_to_end() {
+    // A blank filled_style counts as unset, so the text takes the critical style;
+    // the italic span written in `format` stops where `$value` starts.
+    let stdout = render_context_bar_at_90("tests/fixtures/context_bar_blank_part_style.toml");
+    assert!(
+        stdout.starts_with("\x1b[3mCTX \x1b[0m\x1b[1;31mCONTEXT WIND\x1b[0m"),
+        "expected critical-styled text after the italic prefix: {stdout:?}"
+    );
+    assert!(
+        stdout.contains("\x1b[2m░░\x1b[0m \x1b[1;31m90%\x1b[0m tokens"),
+        "expected dimmed track, critical percentage and unstyled suffix: {stdout:?}"
+    );
+}
+
 #[test]
 fn test_context_bar_warn_threshold_applies_ansi_style() {
     let json = std::fs::read_to_string("tests/fixtures/context_warn.json").unwrap();

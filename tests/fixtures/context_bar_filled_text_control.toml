@@ -1,0 +1,6 @@
+[cship]
+lines = ["$cship.context_bar"]
+
+[cship.context_bar]
+# ESC and a line feed must be removed, not emitted
+filled_text = "\u001b[1mCTX\nWIN"

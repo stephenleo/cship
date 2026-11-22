@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+- `context_bar` `filled_text` now has control characters removed (warn-once), so a value such as `"\x1b[1mAB"` can no longer emit a half-revealed escape sequence or a line break. A zero-width character at the start is dropped instead of taking an invisible slot, and the track is padded by display width (with a space when a wide `empty_char` doesn't divide it evenly), so the bar keeps a constant width as it fills ([#221](https://github.com/stephenleo/cship/pull/221))
+- `context_bar` `full_at` must be a finite number above 0: `inf` no longer gives a bar that never fills, and `nan` is ignored instead of being misreported. A value above 100 is kept with a warn-once diagnostic that the bar can't fill ([#221](https://github.com/stephenleo/cship/pull/221))
+- A blank `filled_style` / `track_style` on `context_bar` now counts as unset, so it can no longer turn off the threshold colour, and a warn-once diagnostic fires when `format` uses `$style` while part styles are set (it renders empty). The docs now state that a style written in `format` stops where `$value` starts, and that part styles don't apply without context data ([#221](https://github.com/stephenleo/cship/pull/221))
+
 ## [2.0.1] - 2026-12-09
 
 ### Changed
