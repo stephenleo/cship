@@ -20,8 +20,10 @@
 //! so the user's comments, ordering and formatting survive, existing tables are
 //! extended rather than duplicated, and inline tables or dotted keys are
 //! handled. A user's existing values, including a different
-//! `status_line_provider`, are never overwritten. The original file is backed
-//! up before the first change. The installers call this after detecting Codex.
+//! `status_line_provider` or an `mcp_servers.cship` that runs another binary,
+//! are never overwritten; they are reported as warnings instead. The original
+//! file is backed up before the first change. The installers call this after
+//! detecting Codex.
 
 use std::path::{Path, PathBuf};
 
@@ -37,8 +39,10 @@ pub(crate) struct Report {
     pub(crate) config_path: PathBuf,
     /// Settings added, as `table.key` strings.
     pub(crate) added: Vec<String>,
-    /// Settings left alone because they already had a value, with a note.
+    /// Settings left alone because they already had the right value, with a note.
     pub(crate) kept: Vec<String>,
+    /// Settings left alone that keep cship from working as set up, with the fix.
+    pub(crate) warnings: Vec<String>,
     /// Backup of the original file, when one was written.
     pub(crate) backup: Option<PathBuf>,
 }
@@ -84,24 +88,40 @@ fn unix_now() -> u64 {
 }
 
 fn print_report(report: &Report) {
-    let path = report.config_path.display();
+    let path = tilde(&report.config_path);
     if report.added.is_empty() {
-        println!("Codex is already set up for cship in {path}; nothing changed.");
+        println!("· Codex: already set up in {path}, nothing changed");
     } else {
-        println!("Updated {path}:");
+        println!("✓ Codex: updated {path}");
         for key in &report.added {
             println!("  + {key}");
         }
+        for note in &report.kept {
+            println!("  = {note}");
+        }
+        if let Some(backup) = &report.backup {
+            println!("  · Backup: {}", tilde(backup));
+        }
+        println!("  · Restart Codex to load the cship status line");
     }
-    for note in &report.kept {
-        println!("  = {note}");
+    for warning in &report.warnings {
+        println!("! Codex: {warning}");
     }
-    if let Some(backup) = &report.backup {
-        println!("Backup of the previous file: {}", backup.display());
+}
+
+/// `path` with the home directory shortened to `~`, for display.
+fn tilde(path: &Path) -> String {
+    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
+    match home.and_then(|h| path.strip_prefix(h).ok().map(Path::to_path_buf)) {
+        Some(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
+        None => path.display().to_string(),
     }
-    if !report.added.is_empty() {
-        println!("Restart Codex for the cship status line to take effect.");
-    }
+}
+
+/// Whether an `mcp_servers.cship` command runs this cship: the bare name
+/// (resolved on PATH) or this binary's own path.
+fn runs_this_cship(command: &str) -> bool {
+    command == SERVER_NAME || std::env::current_exe().is_ok_and(|exe| exe == Path::new(command))
 }
 
 /// Merge the settings into `<codex_home>/config.toml`. `now` names the backup.
@@ -154,10 +174,20 @@ pub(crate) fn setup(codex_home: &Path, now: u64) -> Result<Report, String> {
 fn merge(doc: &mut DocumentMut, report: &mut Report) -> Result<(), String> {
     // [mcp_servers.cship]
     let servers = table_like_mut(doc.as_table_mut(), "mcp_servers")?;
-    if servers.contains_key(SERVER_NAME) {
-        report
-            .kept
-            .push(format!("mcp_servers.{SERVER_NAME} (already defined)"));
+    if let Some(existing) = servers.get(SERVER_NAME) {
+        let command = existing
+            .as_table_like()
+            .and_then(|t| t.get("command"))
+            .and_then(Item::as_str);
+        match command {
+            Some(cmd) if runs_this_cship(cmd) => report
+                .kept
+                .push(format!("mcp_servers.{SERVER_NAME} (already defined)")),
+            _ => report.warnings.push(format!(
+                "mcp_servers.{SERVER_NAME} runs {:?}, not the installed cship; set command = \"cship\" under [mcp_servers.{SERVER_NAME}] to use it",
+                command.unwrap_or("(no command)")
+            )),
+        }
     } else {
         let mut server = Table::new();
         server.insert("command", value("cship"));
@@ -176,8 +206,8 @@ fn merge(doc: &mut DocumentMut, report: &mut Report) -> Result<(), String> {
             report.added.push(format!("features.{FEATURE_KEY}"));
         }
         Some(true) => report.kept.push(format!("features.{FEATURE_KEY} (already true)")),
-        _ => report.kept.push(format!(
-            "features.{FEATURE_KEY} (already set but not true; enable \"Custom status line\" in Codex's /experimental)"
+        _ => report.warnings.push(format!(
+            "features.{FEATURE_KEY} is set but not true; enable \"Custom status line\" in Codex's /experimental"
         )),
     }
 
@@ -189,11 +219,15 @@ fn merge(doc: &mut DocumentMut, report: &mut Report) -> Result<(), String> {
             .and_then(|t| t.get("server"))
             .and_then(Item::as_str)
             == Some(SERVER_NAME);
-        report.kept.push(if ours {
-            "tui.status_line_provider (already cship)".to_string()
+        if ours {
+            report
+                .kept
+                .push("tui.status_line_provider (already cship)".to_string());
         } else {
-            "tui.status_line_provider (another provider is selected; pick cship in Codex's /statusline to switch)".to_string()
-        });
+            report.warnings.push(
+                "tui.status_line_provider selects another provider; pick cship in Codex's /statusline to switch".to_string(),
+            );
+        }
     } else {
         let mut provider = InlineTable::new();
         provider.insert("server", SERVER_NAME.into());
@@ -289,9 +323,20 @@ mod tests {
         assert!(report.added.is_empty());
         assert_eq!(out, original, "file untouched");
         assert!(report.backup.is_none(), "no backup when nothing changes");
-        assert_eq!(report.kept.len(), 3);
-        assert!(report.kept.iter().any(|k| k.contains("another provider")));
-        assert!(report.kept.iter().any(|k| k.contains("not true")));
+        assert!(report.kept.is_empty());
+        assert_eq!(report.warnings.len(), 3);
+        assert!(
+            report
+                .warnings
+                .iter()
+                .any(|w| w.contains("another provider"))
+        );
+        assert!(report.warnings.iter().any(|w| w.contains("not true")));
+        assert!(
+            report.warnings.iter().any(|w| w.contains("\"/opt/cship\"")),
+            "a cship server running another binary is reported: {:?}",
+            report.warnings
+        );
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
@@ -303,6 +348,26 @@ mod tests {
         let second = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
         assert_eq!(first, second);
         assert!(report.kept.iter().any(|k| k.contains("already cship")));
+        assert!(
+            report.warnings.is_empty(),
+            "own entries raise no warnings: {:?}",
+            report.warnings
+        );
+    }
+
+    #[test]
+    fn test_own_binary_path_is_not_a_stale_command() {
+        let exe = std::env::current_exe().unwrap();
+        let original = format!(
+            "[mcp_servers.cship]\ncommand = {:?}\nargs = [\"codex-mcp\"]\n",
+            exe.display().to_string()
+        );
+        let (report, _, _) = run_on(Some(&original));
+        assert!(
+            report.kept.iter().any(|k| k.contains("mcp_servers.cship")),
+            "{report:?}"
+        );
+        assert!(report.warnings.is_empty(), "{:?}", report.warnings);
     }
 
     #[test]
