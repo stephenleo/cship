@@ -312,7 +312,7 @@ fn render_tree(ctx: &Context, config_path: Option<&Path>) -> Value {
         return Value::Null;
     }
     let pieces = crate::renderer::render_pieces(lines, ctx, &cfg);
-    super::ui_tree::build(&pieces)
+    super::ui_tree::build(&pieces, ctx.version.as_deref())
 }
 
 fn tool() -> Value {

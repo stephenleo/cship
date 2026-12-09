@@ -30,15 +30,11 @@ const MAX_DEPTH: usize = 16;
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Style {
     color: Option<String>,
+    /// Background; Codex only paints it via a `row`, so it never becomes a text prop.
+    bg: Option<String>,
     bold: bool,
     italic: bool,
     underline: bool,
-}
-
-impl Style {
-    fn is_plain(&self) -> bool {
-        *self == Style::default()
-    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -47,9 +43,9 @@ struct Run {
     text: String,
 }
 
-/// Build the UI tree for rendered lines. Returns `Value::Null` (clears the
-/// footer) when there is nothing to show.
-pub fn build(lines: &[Vec<Piece>]) -> Value {
+/// Build the UI tree for rendered lines. `version` is Codex's `app.cli_version`.
+/// Returns `Value::Null` (clears the footer) when there is nothing to show.
+pub fn build(lines: &[Vec<Piece>], version: Option<&str>) -> Value {
     if lines.is_empty() {
         return Value::Null;
     }
@@ -65,10 +61,14 @@ pub fn build(lines: &[Vec<Piece>]) -> Value {
             }
         }
     }
-    let tree = json!({
-        "type": "text",
-        "children": runs.into_iter().map(run_node).collect::<Vec<_>>(),
-    });
+    let tree = if runs.iter().any(|r| r.style.bg.is_some()) {
+        with_backgrounds(runs, supports_col(version))
+    } else {
+        json!({
+            "type": "text",
+            "children": runs.into_iter().map(run_node).collect::<Vec<_>>(),
+        })
+    };
     if within_limits(&tree) {
         tree
     } else {
@@ -84,11 +84,75 @@ fn plain(text: &str) -> Run {
     }
 }
 
+/// `col` (stacking rows) arrived in Codex 0.174.0.
+fn supports_col(version: Option<&str>) -> bool {
+    let mut parts = version
+        .unwrap_or("")
+        .split('.')
+        .map(|p| p.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (0, 174)
+}
+
+/// Codex paints backgrounds only on `row`s, but a row nested in inline text takes
+/// just its content width, so each same-background run becomes its own row.
+/// Item edges drop ASCII spaces, so spaces become no-break spaces (which never
+/// collapse or wrap). Rows can't be stacked before `col`, so a multi-line
+/// statusline on older Codex keeps text colors but loses its backgrounds.
+fn with_backgrounds(runs: Vec<Run>, col: bool) -> Value {
+    if !col && runs.iter().any(|r| r.text.contains('\n')) {
+        tracing::debug!("cship codex: multi-line backgrounds need Codex 0.174+; dropping them");
+        let mut plain_bg: Vec<Run> = Vec::new();
+        for mut run in runs {
+            run.style.bg = None;
+            append_runs(&mut plain_bg, vec![run]);
+        }
+        return json!({"type": "text", "children": plain_bg.into_iter().map(run_node).collect::<Vec<_>>()});
+    }
+    let mut lines: Vec<Vec<Run>> = vec![Vec::new()];
+    for run in runs {
+        for (i, part) in run.text.split('\n').enumerate() {
+            if i > 0 {
+                lines.push(Vec::new());
+            }
+            if !part.is_empty() {
+                lines.last_mut().unwrap().push(Run {
+                    style: run.style.clone(),
+                    text: part.replace(' ', "\u{a0}"),
+                });
+            }
+        }
+    }
+    let mut rows = lines.into_iter().map(|line| {
+        let mut children: Vec<Value> = Vec::new();
+        let mut group: Option<(String, Vec<Value>)> = None;
+        for run in line {
+            if group.as_ref().map(|(bg, _)| Some(bg)) != Some(run.style.bg.as_ref()) {
+                children.extend(group.take().map(bg_row));
+            }
+            match run.style.bg.clone() {
+                Some(bg) => group
+                    .get_or_insert_with(|| (bg, Vec::new()))
+                    .1
+                    .push(run_node(run)),
+                None => children.push(run_node(run)),
+            }
+        }
+        children.extend(group.map(bg_row));
+        json!({"type": "text", "children": children})
+    });
+    if rows.len() == 1 {
+        rows.next().unwrap()
+    } else {
+        json!({"type": "col", "props": {"gap": 0}, "children": rows.collect::<Vec<_>>()})
+    }
+}
+
+fn bg_row((bg, children): (String, Vec<Value>)) -> Value {
+    json!({"type": "row", "props": {"gap": 0, "background": bg}, "children": children})
+}
+
 /// A plain run is a bare string; a styled run is a `text` element.
 fn run_node(run: Run) -> Value {
-    if run.style.is_plain() {
-        return Value::String(run.text);
-    }
     let mut props = serde_json::Map::new();
     if let Some(color) = run.style.color {
         props.insert("color".into(), Value::String(color));
@@ -101,6 +165,9 @@ fn run_node(run: Run) -> Value {
     }
     if run.style.underline {
         props.insert("underline".into(), json!(true));
+    }
+    if props.is_empty() {
+        return Value::String(run.text);
     }
     json!({"type": "text", "props": props, "children": [run.text]})
 }
@@ -209,10 +276,12 @@ fn apply_sgr(style: &mut Style, params: &str) {
                     }
                     _ => (None, 0),
                 };
-                if c == 38
-                    && let Some(color) = color
-                {
-                    style.color = Some(color);
+                if let Some(color) = color {
+                    if c == 38 {
+                        style.color = Some(color);
+                    } else {
+                        style.bg = Some(color);
+                    }
                 }
                 i += used;
             }
@@ -228,7 +297,7 @@ fn apply_colon_group(style: &mut Style, group: &str) {
     let parts: Vec<Option<u16>> = group.split(':').map(|p| p.parse().ok()).collect();
     let sub = &parts[1..];
     match parts[0] {
-        Some(38) => {
+        Some(c @ (38 | 48)) => {
             let color = match sub {
                 [Some(5), Some(n), ..] => Some(indexed_color(clamp_u8(*n))),
                 [Some(2), rest @ ..] => {
@@ -243,8 +312,10 @@ fn apply_colon_group(style: &mut Style, group: &str) {
                 }
                 _ => None,
             };
-            if let Some(color) = color {
-                style.color = Some(color);
+            match (c, color) {
+                (38, Some(color)) => style.color = Some(color),
+                (_, Some(color)) => style.bg = Some(color),
+                _ => {}
             }
         }
         // Underline style: `4:0` turns it off, any other style turns it on.
@@ -267,7 +338,10 @@ fn apply_code(style: &mut Style, code: u16) {
         n @ 30..=37 => style.color = Some(indexed_color((n - 30) as u8)),
         n @ 90..=97 => style.color = Some(indexed_color((n - 90 + 8) as u8)),
         39 => style.color = None,
-        // Background, dim, blink, reverse, etc. have no Codex text equivalent.
+        n @ 40..=47 => style.bg = Some(indexed_color((n - 40) as u8)),
+        n @ 100..=107 => style.bg = Some(indexed_color((n - 100 + 8) as u8)),
+        49 => style.bg = None,
+        // Dim, blink, reverse, etc. have no Codex equivalent.
         _ => {}
     }
 }
@@ -370,6 +444,10 @@ mod tests {
         Piece::Text(s.to_string())
     }
 
+    fn build(lines: &[Vec<Piece>]) -> Value {
+        super::build(lines, None)
+    }
+
     fn children(tree: &Value) -> &Value {
         assert_eq!(
             tree["type"],
@@ -413,13 +491,41 @@ mod tests {
     }
 
     #[test]
-    fn test_italic_underline_and_background_dropped() {
-        let styled = apply_style("x", Some("italic underline bg:blue"));
-        let tree = build(&[vec![text(&styled)]]);
+    fn test_background_wraps_run_in_row_with_nbsp() {
+        let seg = apply_style(" x ", Some("italic underline fg:#000000 bg:blue"));
+        let tree = build(&[vec![text("a "), text(&seg), text(" b")]]);
         assert_eq!(
-            children(&tree)[0]["props"],
-            json!({"italic": true, "underline": true})
+            children(&tree),
+            &json!([
+                "a\u{a0}",
+                {"type":"row","props":{"gap":0,"background":"blue"},"children":[
+                    {"type":"text","props":{"color":"#000000","italic":true,"underline":true},"children":["\u{a0}x\u{a0}"]}
+                ]},
+                "\u{a0}b"
+            ])
         );
+    }
+
+    #[test]
+    fn test_adjacent_runs_sharing_background_share_one_row() {
+        let tree = build(&[vec![text("\x1b[44;31ma\x1b[32mb\x1b[48;2;1;2;3mc\x1b[0m")]]);
+        let kids = children(&tree);
+        assert_eq!(kids[0]["props"]["background"], json!("blue"));
+        assert_eq!(kids[0]["children"].as_array().unwrap().len(), 2);
+        assert_eq!(kids[1]["props"]["background"], json!("#010203"));
+    }
+
+    #[test]
+    fn test_multi_line_backgrounds_use_col_on_codex_0_174() {
+        let seg = apply_style("x", Some("bg:red"));
+        let lines = [vec![text(&seg)], vec![text("y")]];
+        let tree = super::build(&lines, Some("0.174.0"));
+        assert_eq!(tree["type"], json!("col"));
+        assert_eq!(tree["children"][0]["children"][0]["type"], json!("row"));
+        assert_eq!(tree["children"][1], json!({"type":"text","children":["y"]}));
+        // Older Codex can't stack rows: keep one text root, drop the backgrounds.
+        let old = super::build(&lines, Some("0.171.0"));
+        assert_eq!(old, json!({"type":"text","children":["x\ny"]}));
     }
 
     #[test]
@@ -508,7 +614,7 @@ mod tests {
     }
 
     #[test]
-    fn test_no_row_elements_emitted() {
+    fn test_no_row_elements_emitted_without_backgrounds() {
         // Codex lays out row children as separate items and trims their leading
         // whitespace; the inline text root must never contain rows.
         let tree = build(&[vec![text("a"), Piece::Fill, text("b")], vec![text("c")]]);
