@@ -327,11 +327,7 @@ if [ "$SETUP_CODEX" = "true" ]; then
     || warn "Codex: could not update config. See https://cship.dev/codex for the manual steps."
 fi
 
-# ── 8. First-run preview ──────────────────────────────────────────────────────
-section "Preview (cship explain)"
-"$INSTALL_DIR/cship" explain || true
-
-# ── 9. Summary ────────────────────────────────────────────────────────────────
+# ── 8. Summary ────────────────────────────────────────────────────────────────
 CONFIGURED=""
 [ "$SETUP_CLAUDE" = "true" ] && CONFIGURED="Claude Code"
 [ "$SETUP_CODEX" = "true" ] && CONFIGURED="${CONFIGURED:+$CONFIGURED, }Codex"
@@ -339,6 +335,7 @@ section "${GREEN}Done${RESET}${BOLD} — $CSHIP_VERSION installed"
 info "Configured: ${CONFIGURED:-nothing yet (see above)}"
 info "Config:     $(tilde "$CSHIP_CONFIG")"
 info "Docs:       https://cship.dev"
+info "Check:      cship explain"
 [ -n "$CONFIGURED" ] && info "Next:       restart ${CONFIGURED/, / and } to load the status line"
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;

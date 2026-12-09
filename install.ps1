@@ -310,10 +310,6 @@ if ($setupCodex) {
     }
 }
 
-# --- First-run preview ---
-Write-Section "Preview (cship explain)"
-& $BIN explain
-
 # --- Summary ---
 $configured = @()
 if ($setupClaude) { $configured += "Claude Code" }
@@ -323,4 +319,5 @@ Write-Line "Done — cship $tag installed" "Green"
 Write-Info ("Configured: " + $(if ($configured) { $configured -join ", " } else { "nothing yet (see above)" }))
 Write-Info "Config:     $(Format-Path $CONFIG_FILE)"
 Write-Info "Docs:       https://cship.dev"
+Write-Info "Check:      cship explain"
 if ($configured) { Write-Info "Next:       restart $($configured -join ' and ') to load the status line" }
