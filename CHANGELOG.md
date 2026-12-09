@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-09
+
+### Changed
+- Reworked the installer (`install.sh` / `install.ps1`) output into cleaner, grouped sections, with an interactive checkbox menu to pick which agents (Claude Code, Codex) to configure. The `cship explain` preview at the end of install is gone; the Done step now suggests how to check your setup.
+- `cship codex-setup` now warns when `mcp_servers.cship` in Codex's `config.toml` points at a different cship binary.
+
 ## [2.0.0] - 2026-12-09
 
 ### Added
