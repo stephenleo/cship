@@ -164,7 +164,7 @@ style  = "fg:#414868"
 
 ## Does cship work with Codex CLI?
 
-Yes, experimentally. Codex's custom status line is behind its `/experimental` flag, and cship connects to it as an MCP server with `codex mcp add cship -- cship codex-mcp`. Your existing config renders in the Codex footer, though some modules (vim, agent, account via keychain) have no Codex data and text backgrounds aren't supported. See [Codex CLI](/codex) for setup and the full list of differences.
+Yes, experimentally. Codex's custom status line is behind its `/experimental` flag, and cship connects to it as an MCP server with `codex mcp add cship -- cship codex-mcp`. Your existing config renders in the Codex footer, though some modules (vim, agent, account via keychain) have no Codex data, and multi-line configs need Codex 0.174.0 or later to show background colors. See [Codex CLI](/codex) for setup and the full list of differences.
 
 ---
 

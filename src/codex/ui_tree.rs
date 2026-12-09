@@ -11,7 +11,8 @@
 //! whitespace, so rows would glue modules together. Inside a `text` element,
 //! whitespace between words survives (collapsed to one space, as in HTML) and a
 //! `\n` leaf starts a new footer line. `$fill` becomes a single space: Codex
-//! 0.171.0 has no row alignment to right-align with.
+//! 0.171.0 has no row alignment to right-align with. Backgrounds are the one
+//! exception to the single text root: see `with_backgrounds`.
 //!
 //! Codex limits a tree to 256 non-null nodes, depth 16, 64 KiB of JSON and
 //! 16 KiB of leaf text. A tree over any limit is replaced by a single plain

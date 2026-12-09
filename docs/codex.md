@@ -87,7 +87,7 @@ Config is reloaded on every read, so edits to `cship.toml` show up without resta
 ## Differences from Claude Code
 
 - **Colors.** ANSI names (`red`, `green`, ...) and 256-color indices 0–15 follow your Codex theme as ANSI names; bright variants share the base name, except bright black, which becomes gray. Hex values and 256-color indices 16–255 are sent as `#RRGGBB`.
-- **No text backgrounds.** Codex only supports backgrounds on whole rows, so `bg:` styles are dropped. Bold, italic and underline are kept; dimmed, blink and reverse are dropped.
+- **Backgrounds** (`bg:` styles, e.g. powerline segments) render. A multi-line config needs Codex 0.174.0 or later for them; older Codex shows multi-line footers without background fills. Bold, italic and underline are kept; dimmed, blink and reverse are dropped.
 - **`$fill`** renders as a single space. Codex 0.171.0 has no way to right-align part of the footer, and `[cship.fill]` `symbol` and `style` are not drawn.
 - **Spacing.** Codex lays out footer text like HTML: runs of spaces collapse to one and leading spaces on a line are dropped. Separators such as `" | "` still work; padding with several spaces does not.
 - **Multiple lines** (`lines = [...]` or `$line_break`) show as separate footer lines.
