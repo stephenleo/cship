@@ -21,6 +21,23 @@ $CONFIG_DIR  = Join-Path $env:USERPROFILE ".config"
 $CONFIG_FILE = Join-Path $CONFIG_DIR "cship.toml"
 $SETTINGS    = Join-Path $env:USERPROFILE ".claude\settings.json"
 
+# --- Output helpers ---
+# Color only when output is not redirected and NO_COLOR is unset (https://no-color.org).
+$COLOR = -not [Console]::IsOutputRedirected -and -not $env:NO_COLOR
+# cship prints UTF-8 (✓, ·); decode its piped output as UTF-8.
+try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch { }
+function Write-Line([string]$Text, [string]$Color) {
+    if ($COLOR -and $Color) { Write-Host $Text -ForegroundColor $Color } else { Write-Host $Text }
+}
+function Write-Section([string]$Text) { Write-Host ""; Write-Line $Text "White" }
+function Write-Ok([string]$Text)   { if ($COLOR) { Write-Host "  " -NoNewline; Write-Host "✓" -ForegroundColor Green -NoNewline; Write-Host " $Text" } else { Write-Host "  ✓ $Text" } }
+function Write-Info([string]$Text) { if ($COLOR) { Write-Host "  " -NoNewline; Write-Host "·" -ForegroundColor DarkGray -NoNewline; Write-Host " $Text" } else { Write-Host "  · $Text" } }
+function Write-Warn([string]$Text) { if ($COLOR) { Write-Host "  " -NoNewline; Write-Host "!" -ForegroundColor Yellow -NoNewline; Write-Host " $Text" } else { Write-Host "  ! $Text" } }
+# Shorten $env:USERPROFILE to ~ for display.
+function Format-Path([string]$Path) {
+    if ($Path.StartsWith($env:USERPROFILE, [StringComparison]::OrdinalIgnoreCase)) { "~" + $Path.Substring($env:USERPROFILE.Length) } else { $Path }
+}
+
 # --- Arch detection ---
 $arch = $env:PROCESSOR_ARCHITECTURE
 # WOW64: 32-bit PowerShell on 64-bit OS reports x86; check redirection variable
@@ -36,15 +53,24 @@ if ($arch -eq "AMD64") {
     exit 1
 }
 
+Write-Line "cship installer · $TARGET" "Cyan"
+Write-Section "Detect"
+Write-Ok "Windows $arch → $TARGET"
+
 # --- Uninstall any existing cship ---
 $existingCship = Get-Command cship -ErrorAction SilentlyContinue
 if ($existingCship) {
-    Write-Host "Existing cship found — running uninstall to clean up before upgrade..."
-    & $existingCship.Source uninstall
+    # The old binary's per-file report is noise here; summarise it and surface
+    # only its failures. An older cship may not know newer flags, so capture
+    # its output rather than passing a quiet flag.
+    Write-Section "Clean up previous install"
+    $uninstallOut = & $existingCship.Source uninstall
+    Write-Ok "Removed previous install ($(Format-Path $existingCship.Source))"
+    $uninstallOut | Where-Object { "$_" -match '^(Could not|Cannot)' } | ForEach-Object { Write-Warn "$_" }
 }
 
 # --- Fetch latest release tag ---
-Write-Host "Fetching latest cship release..."
+Write-Section "Install"
 $releaseUrl = "https://api.github.com/repos/$REPO/releases/latest"
 $release = Invoke-RestMethod -Uri $releaseUrl -UseBasicParsing
 $tag = $release.tag_name
@@ -59,10 +85,10 @@ if (-not $downloadUrl) {
 }
 
 # --- Download ---
-Write-Host "Downloading $assetName ($tag)..."
+Write-Info "Downloading $assetName ($tag)"
 New-Item -ItemType Directory -Force -Path $INSTALL_DIR | Out-Null
 Invoke-WebRequest -Uri $downloadUrl -OutFile $BIN -UseBasicParsing
-Write-Host "Installed to: $BIN"
+Write-Ok "Installed cship $tag → $(Format-Path $BIN)"
 
 # --- Ensure ~/.local/bin is on PATH ---
 $currentPath = [Environment]::GetEnvironmentVariable("PATH", "User")
@@ -73,7 +99,7 @@ if ($currentPath -notlike "*$INSTALL_DIR*") {
         "User"
     )
     $env:PATH += ";$INSTALL_DIR"
-    Write-Host "Added $INSTALL_DIR to your user PATH (effective in new shells)."
+    Write-Ok "Added $(Format-Path $INSTALL_DIR) to your user PATH (effective in new shells)"
 }
 
 # --- Starship detection and optional install ---
@@ -81,32 +107,32 @@ $INTERACTIVE = [Environment]::UserInteractive -and -not [Console]::IsInputRedire
 if (-not (Get-Command starship -ErrorAction SilentlyContinue)) {
     $winget = Get-Command winget -ErrorAction SilentlyContinue
     if (-not $winget) {
-        Write-Host "Starship not found, and winget is not available on this system."
-        Write-Host "Install Starship manually from https://starship.rs/ then re-run this script."
-        Write-Host "Native cship modules will still work without Starship."
+        Write-Info "Starship not found and winget is unavailable. Install it from https://starship.rs/ (native cship modules work without it)."
     } else {
         $installStarship = {
             & $winget.Source install --id Starship.Starship --accept-source-agreements --accept-package-agreements
             if ($LASTEXITCODE -ne 0) {
-                Write-Host "Starship installation via winget failed (exit code $LASTEXITCODE). Install manually from https://starship.rs/"
+                Write-Warn "Starship install via winget failed (exit code $LASTEXITCODE). Install manually from https://starship.rs/"
             }
         }
         if ($Yes) {
             & $installStarship
         } elseif ($INTERACTIVE) {
-            $answer = Read-Host "Starship not found. Install Starship? (required for passthrough modules) [Y/n]"
+            Write-Info "Starship not found (needed for passthrough modules like `$git_branch)."
+            $answer = Read-Host "  ? Install Starship? [Y/n]"
             if ($answer -match '^[Nn]') {
-                Write-Host "Skipping Starship install. Native cship modules will still work."
+                Write-Info "Skipped Starship. Native cship modules still work."
             } else {
                 & $installStarship
             }
         } else {
-            Write-Host "Skipping Starship install (non-interactive). Re-run with -Yes or install manually from https://starship.rs/"
+            Write-Info "Skipped Starship (non-interactive). Re-run with -Yes or install from https://starship.rs/"
         }
     }
 }
 
 # --- Write default cship.toml ---
+Write-Section "Config"
 if (-not (Test-Path $CONFIG_FILE)) {
     New-Item -ItemType Directory -Force -Path $CONFIG_DIR | Out-Null
     $tomlContent = @'
@@ -148,9 +174,9 @@ critical_threshold = 80.0
 critical_style     = "bold fg:#f7768e"
 '@
     [System.IO.File]::WriteAllText($CONFIG_FILE, $tomlContent, (New-Object System.Text.UTF8Encoding $false))
-    Write-Host "Config written to: $CONFIG_FILE"
+    Write-Ok "Created $(Format-Path $CONFIG_FILE)"
 } else {
-    Write-Host "Config already exists at $CONFIG_FILE - skipping."
+    Write-Info "Kept existing $(Format-Path $CONFIG_FILE)"
 }
 
 # --- Detect coding agents and choose which to configure ---
@@ -160,6 +186,58 @@ critical_style     = "bold fg:#f7768e"
 $MIN_CODEX = [version]"0.171.0"
 $CODEX_DIR = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }
 
+# Select-Agents: checkbox menu for Claude Code and Codex, both pre-checked.
+# Up/Down or k/j move, Space toggles, Enter confirms (needs at least one
+# checked). Returns @(claude, codex) as booleans.
+function Select-Agents {
+    $names = @("Claude Code", "Codex"); $on = @($true, $true); $cur = 0
+    $hint = "↑/↓ move · space toggle · enter confirm"; $hintColor = "DarkGray"
+    Write-Host ""
+    Write-Line "  ? Configure cship for:" "White"
+    $top = [Console]::CursorTop
+    $cursorWas = [Console]::CursorVisible
+    [Console]::CursorVisible = $false
+    try {
+        while ($true) {
+            [Console]::SetCursorPosition(0, $top)
+            for ($i = 0; $i -lt 2; $i++) {
+                $mark = if ($on[$i]) { "◉" } else { "◯" }
+                $line = if ($i -eq $cur) { "  ❯ $mark $($names[$i])" } else { "    $mark $($names[$i])" }
+                $line = $line.PadRight([Console]::WindowWidth - 1)
+                if ($i -eq $cur) { Write-Line $line "Cyan" } else { Write-Host $line }
+            }
+            $hintLine = "    $hint".PadRight([Console]::WindowWidth - 1)
+            Write-Line $hintLine $hintColor
+            # Console scrolled while drawing at the bottom: track the new top.
+            $top = [Console]::CursorTop - 3
+            $key = [Console]::ReadKey($true)
+            switch ($key.Key.ToString()) {
+                "UpArrow" { $cur = 1 - $cur }
+                "DownArrow" { $cur = 1 - $cur }
+                "K" { $cur = 1 - $cur }
+                "J" { $cur = 1 - $cur }
+                "Spacebar" { $on[$cur] = -not $on[$cur] }
+                "Enter" {
+                    if ($on[0] -or $on[1]) {
+                        # Collapse the menu (blank line, question, items, hint) to one summary line.
+                        $blank = " " * ([Console]::WindowWidth - 1)
+                        for ($row = $top - 2; $row -lt $top + 3; $row++) { [Console]::SetCursorPosition(0, $row); Write-Host $blank }
+                        [Console]::SetCursorPosition(0, $top - 2)
+                        $picked = @(); for ($i = 0; $i -lt 2; $i++) { if ($on[$i]) { $picked += $names[$i] } }
+                        Write-Ok ("Configure cship for: " + ($picked -join ", "))
+                        return @($on[0], $on[1])
+                    }
+                    $hint = "Select at least one agent (space toggles)"; $hintColor = "Yellow"
+                }
+            }
+        }
+    } finally {
+        # Runs on Ctrl-C too, so the cursor is never left hidden.
+        [Console]::CursorVisible = $cursorWas
+    }
+}
+
+Write-Section "Configure agents"
 $hasClaude = [bool](Get-Command claude -ErrorAction SilentlyContinue) -or (Test-Path (Join-Path $env:USERPROFILE ".claude"))
 
 $hasCodex = $false
@@ -174,7 +252,7 @@ if ($codexCmd) {
         $hasCodex = $true
     } else {
         $shown = if ($codexVersion) { $codexVersion } else { "(unknown version)" }
-        Write-Host "Found Codex $shown, but cship needs Codex $MIN_CODEX or newer. Skipping Codex; run 'cship codex-setup' after upgrading."
+        Write-Warn "Found Codex $shown, but cship needs $MIN_CODEX+. Skipping Codex; run 'cship codex-setup' after upgrading."
     }
 } elseif (Test-Path $CODEX_DIR) {
     $hasCodex = $true
@@ -183,35 +261,30 @@ if ($codexCmd) {
 $setupClaude = $hasClaude
 $setupCodex = $hasCodex
 if ($hasClaude -and $hasCodex) {
-    Write-Host "Found: Claude Code, Codex"
-    if (-not $Yes -and $INTERACTIVE) {
-        $answer = Read-Host "Configure cship for: [1] both (default)  [2] Claude Code only  [3] Codex only"
-        switch ($answer.Trim()) {
-            "2" { $setupCodex = $false }
-            "3" { $setupClaude = $false }
-        }
+    Write-Ok "Found Claude Code and Codex"
+    if (-not $Yes -and $INTERACTIVE -and -not [Console]::IsOutputRedirected) {
+        $setupClaude, $setupCodex = Select-Agents
     }
 } elseif ($hasClaude) {
-    Write-Host "Found: Claude Code"
+    Write-Ok "Found Claude Code"
 } elseif ($hasCodex) {
-    Write-Host "Found: Codex"
+    Write-Ok "Found Codex"
 } else {
-    Write-Host "No supported Claude Code or Codex installation found. To wire cship up later:"
-    Write-Host '  Claude Code: add "statusLine": {"type": "command", "command": "cship"} to ~/.claude/settings.json'
-    Write-Host "  Codex ($MIN_CODEX+): run 'cship codex-setup'"
+    Write-Warn "No Claude Code or Codex installation found. To wire cship up later:"
+    Write-Info 'Claude Code: add "statusLine": {"type": "command", "command": "cship"} to ~/.claude/settings.json'
+    Write-Info "Codex ($MIN_CODEX+): run 'cship codex-setup'"
 }
 
 # --- Claude Code: register statusline in settings.json ---
 if ($setupClaude) {
     $claudeDir = Split-Path $SETTINGS
     if (-not (Test-Path $claudeDir)) {
-        Write-Host "Claude Code settings directory not found at $claudeDir - skipping settings update."
-        Write-Host "Authenticate in Claude Code first, then re-run this script."
+        Write-Info "Claude Code: $(Format-Path $claudeDir) not found - skipped. Sign in to Claude Code first, then re-run this script."
     } elseif (-not (Test-Path $SETTINGS)) {
         # Create minimal settings.json — $claudeDir already exists (checked above)
         $utf8NoBom = New-Object System.Text.UTF8Encoding $false
         [System.IO.File]::WriteAllText($SETTINGS, '{"statusLine": {"type": "command", "command": "cship"}}', $utf8NoBom)
-        Write-Host "Created settings.json with statusLine entry: $SETTINGS"
+        Write-Ok "Claude Code: created $(Format-Path $SETTINGS) with statusLine"
     } else {
         $json = Get-Content $SETTINGS -Raw | ConvertFrom-Json
         $statusLineValue = [PSCustomObject]@{ type = "command"; command = "cship" }
@@ -222,7 +295,7 @@ if ($setupClaude) {
         }
         $utf8NoBom = New-Object System.Text.UTF8Encoding $false
         [System.IO.File]::WriteAllText($SETTINGS, ($json | ConvertTo-Json -Depth 100), $utf8NoBom)
-        Write-Host "Updated settings.json with statusLine entry: $SETTINGS"
+        Write-Ok "Claude Code: statusLine set in $(Format-Path $SETTINGS)"
     }
 }
 
@@ -230,17 +303,21 @@ if ($setupClaude) {
 # `cship codex-setup` adds only settings that are not set yet, keeps comments
 # and formatting, and backs up config.toml before changing it.
 if ($setupCodex) {
-    & $BIN codex-setup --codex-home $CODEX_DIR
+    # Indent its report under this section.
+    & $BIN codex-setup --codex-home $CODEX_DIR | ForEach-Object { Write-Host "  $_" }
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "Warning: could not update Codex config. See https://cship.dev/codex for the manual steps."
+        Write-Warn "Codex: could not update config. See https://cship.dev/codex for the manual steps."
     }
 }
 
-# --- First-run preview ---
+# --- Summary ---
+$configured = @()
+if ($setupClaude) { $configured += "Claude Code" }
+if ($setupCodex) { $configured += "Codex" }
 Write-Host ""
-Write-Host "Running 'cship explain' as a first-run preview..."
-& $BIN explain
-
-Write-Host ""
-Write-Host "cship $tag installed successfully."
-Write-Host "Restart Claude Code and/or Codex for the statusline to take effect."
+Write-Line "Done — cship $tag installed" "Green"
+Write-Info ("Configured: " + $(if ($configured) { $configured -join ", " } else { "nothing yet (see above)" }))
+Write-Info "Config:     $(Format-Path $CONFIG_FILE)"
+Write-Info "Docs:       https://cship.dev"
+Write-Info "Check:      cship explain"
+if ($configured) { Write-Info "Next:       restart $($configured -join ' and ') to load the status line" }
