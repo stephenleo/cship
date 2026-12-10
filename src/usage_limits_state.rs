@@ -269,6 +269,11 @@ fn lock_path_in(dir: &Path) -> PathBuf {
     dir.join(LOCK_FILE_NAME)
 }
 
+/// How many times `try_acquire_fetch_lock_in` tries the lock before treating
+/// it as held by another process, and how long it waits between tries.
+const LOCK_ACQUIRE_ATTEMPTS: u32 = 5;
+const LOCK_RETRY_DELAY: Duration = Duration::from_millis(2);
+
 fn try_acquire_fetch_lock_in(dir: &Path) -> Option<FetchLock> {
     if let Err(e) = std::fs::create_dir_all(dir) {
         tracing::warn!(
@@ -294,9 +299,24 @@ fn try_acquire_fetch_lock_in(dir: &Path) -> Option<FetchLock> {
             return None;
         }
     };
-    // Non-blocking: if another process holds the lock, give up immediately —
-    // callers are a statusline renderer that must never stall.
-    match file.try_lock() {
+    // Non-blocking: if another process holds the lock, give up almost
+    // immediately, since callers are a statusline renderer that must never
+    // stall. A few short retries cover one case that is not real contention:
+    // `flock` locks belong to the open file description, so a child process
+    // forked by another thread (e.g. a `starship` passthrough) shares it
+    // until that child execs, and a lock just released by this process can
+    // look held for that moment. Worst case this adds about 10ms.
+    let mut attempts_left = LOCK_ACQUIRE_ATTEMPTS;
+    let locked = loop {
+        attempts_left -= 1;
+        match file.try_lock() {
+            Err(std::fs::TryLockError::WouldBlock) if attempts_left > 0 => {
+                std::thread::sleep(LOCK_RETRY_DELAY);
+            }
+            other => break other,
+        }
+    };
+    match locked {
         Ok(()) => Some(FetchLock { _file: file }),
         // Another process is fetching: the normal contended case.
         Err(std::fs::TryLockError::WouldBlock) => None,
