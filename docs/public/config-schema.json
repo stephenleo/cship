@@ -445,7 +445,7 @@
           ]
         },
         "format": {
-          "description": "Module format string (`$value`, `$symbol`, `[...]($style)`).\nFor `[cship.context_window.used_tokens]` it also accepts the `{pct}`, `{used}`\nand `{size}` placeholders (`{used}`/`{size}` in thousands, e.g. `\"{used}k\"`);\na format there without `$` variables is styled as a whole like the default.",
+          "description": "Module format string (`$value`, `$symbol`, `[...]($style)`).\nFor `[cship.context_window.used_tokens]` it also accepts the `{pct}`, `{used}`\nand `{size}` placeholders (`{used}`/`{size}` in thousands, e.g. `\"{used}k\"`);\na format there with neither `$` variables nor `[...](style)` spans is styled\nas a whole like the default.",
           "type": [
             "string",
             "null"
