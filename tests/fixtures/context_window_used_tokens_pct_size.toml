@@ -1,0 +1,6 @@
+[cship]
+lines = ["$cship.context_window.used_tokens"]
+
+[cship.context_window.used_tokens]
+format = "{pct}% of {size}k"
+style = "green"

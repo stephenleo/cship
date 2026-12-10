@@ -117,6 +117,10 @@ pub struct SubfieldConfig {
     pub warn_style: Option<String>,
     pub critical_threshold: Option<f64>,
     pub critical_style: Option<String>,
+    /// Module format string (`$value`, `$symbol`, `[...]($style)`).
+    /// For `[cship.context_window.used_tokens]` it also accepts the `{pct}`, `{used}`
+    /// and `{size}` placeholders (`{used}`/`{size}` in thousands, e.g. `"{used}k"`);
+    /// a format there without `$` variables is styled as a whole like the default.
     pub format: Option<String>,
     /// When `true`, fires threshold styles when value is BELOW the threshold.
     /// Use for decreasing-health indicators like `remaining_percentage` (low = bad).

@@ -1,0 +1,22 @@
+{
+  "session_id": "test-session-autocompact",
+  "transcript_path": "/tmp/transcript.json",
+  "cwd": "/home/user/project",
+  "model": {
+    "id": "claude-opus-4-8[1m]",
+    "display_name": "Opus"
+  },
+  "context_window": {
+    "total_input_tokens": 181000,
+    "total_output_tokens": 12000,
+    "context_window_size": 1000000,
+    "used_percentage": 45.0,
+    "remaining_percentage": 55.0,
+    "current_usage": {
+      "input_tokens": 1000,
+      "output_tokens": 800,
+      "cache_creation_input_tokens": 20000,
+      "cache_read_input_tokens": 160000
+    }
+  }
+}

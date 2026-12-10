@@ -1,0 +1,2 @@
+[cship]
+lines = ["$cship.context_window.used_tokens"]

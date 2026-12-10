@@ -583,6 +583,71 @@ fn test_context_window_total_tokens_render_correctly() {
     );
 }
 
+// ── Issue #223: `[cship.context_window.used_tokens]` format placeholders ──
+
+/// context_autocompact.json mirrors Claude Code 2.1.336+ on a 1M model: used_percentage
+/// (45) is measured against the auto-compact window, while context_window_size is 1M.
+/// used = 1000 + 20000 + 160000 = 181000.
+fn render_used_tokens(config: &str, input: &str) -> String {
+    let json = std::fs::read_to_string(input).unwrap();
+    let output = cship()
+        .args(["--config", config])
+        .write_stdin(json)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn test_context_window_used_tokens_default_format_unchanged() {
+    assert_eq!(
+        render_used_tokens(
+            "tests/fixtures/context_window_used_tokens.toml",
+            "tests/fixtures/context_autocompact.json"
+        ),
+        "45%(181k/1000k)\n"
+    );
+    assert_eq!(
+        render_used_tokens(
+            "tests/fixtures/context_window_used_tokens.toml",
+            "tests/fixtures/sample_input_full.json"
+        ),
+        "8%(16k/200k)\n"
+    );
+}
+
+#[test]
+fn test_context_window_used_tokens_format_used_with_threshold_style() {
+    let config = "tests/fixtures/context_window_used_tokens_used.toml";
+    // 45% >= warn_threshold 40 → whole value in warn_style (yellow)
+    assert_eq!(
+        render_used_tokens(config, "tests/fixtures/context_autocompact.json"),
+        "\x1b[33m181k\x1b[0m\n"
+    );
+    // context_high.json: 90% >= critical_threshold 90 → critical_style (bold red)
+    assert_eq!(
+        render_used_tokens(config, "tests/fixtures/context_high.json"),
+        "\x1b[1;31m85k\x1b[0m\n"
+    );
+    // 8% is below every threshold → unstyled
+    assert_eq!(
+        render_used_tokens(config, "tests/fixtures/sample_input_full.json"),
+        "16k\n"
+    );
+}
+
+#[test]
+fn test_context_window_used_tokens_format_pct_and_size() {
+    assert_eq!(
+        render_used_tokens(
+            "tests/fixtures/context_window_used_tokens_pct_size.toml",
+            "tests/fixtures/context_autocompact.json"
+        ),
+        "\x1b[32m45% of 1000k\x1b[0m\n"
+    );
+}
+
 // ── Story 2.3: Vim and Agent modules integration tests ────────────────────
 
 #[test]

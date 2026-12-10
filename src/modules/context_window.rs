@@ -2,6 +2,7 @@ use crate::config::CshipConfig;
 use crate::context::Context;
 
 const DEFAULT_EXCEEDS_SYMBOL: &str = ">200k";
+const DEFAULT_USED_TOKENS_FORMAT: &str = "{pct}%({used}k/{size}k)";
 
 fn is_disabled(cfg: &CshipConfig) -> bool {
     cfg.context_window
@@ -92,7 +93,11 @@ pub fn render_remaining_percentage(ctx: &Context, cfg: &CshipConfig) -> Option<S
 ///
 /// Computes: `input_tokens + cache_creation_input_tokens + cache_read_input_tokens`
 /// from `current_usage`, combined with `used_percentage` and `context_window_size`.
-/// Output format: `8%(79k/1000k)`.
+/// Default output: `8%(79k/1000k)`. The sub-field `format` accepts the `{pct}`,
+/// `{used}` and `{size}` placeholders (`{used}`/`{size}` in thousands, rounded);
+/// unknown `{...}` placeholders are left as-is, as in `usage_limits` formats.
+/// A `format` without `$` variables is the value itself and gets the threshold
+/// style as a whole; a `format` with `$value` etc. takes the module format path.
 /// Returns `None` when `current_usage` is absent (before first API call).
 // Explicit `match` arms are intentional per CLAUDE.md convention — all absent-data paths use
 // explicit `match`, not `?`. Suppress clippy::question_mark for the silent-None arms.
@@ -135,18 +140,41 @@ pub fn render_used_tokens(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
         }
     };
     let pct = cw.used_percentage.unwrap_or(0.0);
-    let val_str = format!(
-        "{:.0}%({}k/{}k)",
-        pct,
-        (used + 500) / 1000,
-        (size + 500) / 1000
-    );
-    crate::format::render_styled_value(
-        &val_str,
-        Some(pct),
-        sub_cfg,
-        cw_cfg.map(|c| c as &dyn crate::config::HasThresholdStyle),
-    )
+    let pct_str = format!("{:.0}", pct);
+    let used_str = ((used + 500) / 1000).to_string();
+    let size_str = ((size + 500) / 1000).to_string();
+    let fill = |fmt: &str| {
+        fmt.replace("{pct}", &pct_str)
+            .replace("{used}", &used_str)
+            .replace("{size}", &size_str)
+    };
+    let parent = cw_cfg.map(|c| c as &dyn crate::config::HasThresholdStyle);
+    match sub_cfg.and_then(|c| c.format.as_deref()) {
+        // Plain template (no `$` variables): the filled-in template is the value,
+        // styled as a whole with the threshold style, like the default output.
+        Some(fmt) if !fmt.contains('$') => crate::format::render_styled_value_with_format(
+            &fill(fmt),
+            Some(pct),
+            sub_cfg,
+            parent,
+            None,
+        ),
+        // Module format (`$value`, `$style`, ...): placeholders are filled in and
+        // `$value` stays the default `{pct}%({used}k/{size}k)` rendering.
+        Some(fmt) => crate::format::render_styled_value_with_format(
+            &fill(DEFAULT_USED_TOKENS_FORMAT),
+            Some(pct),
+            sub_cfg,
+            parent,
+            Some(&fill(fmt)),
+        ),
+        None => crate::format::render_styled_value(
+            &fill(DEFAULT_USED_TOKENS_FORMAT),
+            Some(pct),
+            sub_cfg,
+            parent,
+        ),
+    }
 }
 
 /// Renders `$cship.context_window.size` — reads `context_window_size` field (not `size`).
@@ -1210,5 +1238,126 @@ mod tests {
             result.contains("0k/200k"),
             "expected '0k/200k' in: {result:?}"
         );
+    }
+
+    // --- Issue #223: `format` placeholders for used_tokens ---
+
+    fn cfg_used_tokens(sub: ContextWindowSubfieldConfig) -> CshipConfig {
+        CshipConfig {
+            context_window: Some(ContextWindowConfig {
+                used_tokens: Some(sub),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }
+    }
+
+    fn cfg_used_tokens_format(fmt: &str) -> CshipConfig {
+        cfg_used_tokens(ContextWindowSubfieldConfig {
+            format: Some(fmt.to_string()),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn test_used_tokens_default_format_unchanged() {
+        // used = 15000, size = 200000, pct = 35
+        let ctx = ctx_used_tokens(35.0);
+        assert_eq!(
+            render_used_tokens(&ctx, &CshipConfig::default()).as_deref(),
+            Some("35%(15k/200k)")
+        );
+        // An explicit format equal to the default renders the same bytes.
+        assert_eq!(
+            render_used_tokens(&ctx, &cfg_used_tokens_format("{pct}%({used}k/{size}k)")),
+            render_used_tokens(&ctx, &CshipConfig::default())
+        );
+    }
+
+    #[test]
+    fn test_used_tokens_format_each_placeholder() {
+        let ctx = ctx_used_tokens(35.0);
+        let render = |fmt: &str| render_used_tokens(&ctx, &cfg_used_tokens_format(fmt));
+        assert_eq!(render("{used}k").as_deref(), Some("15k"));
+        assert_eq!(render("{size}k").as_deref(), Some("200k"));
+        assert_eq!(render("{pct}%").as_deref(), Some("35%"));
+        assert_eq!(
+            render("{used}k of {size}k, {used}k ({pct}%)").as_deref(),
+            Some("15k of 200k, 15k (35%)")
+        );
+    }
+
+    #[test]
+    fn test_used_tokens_format_unknown_placeholder_left_literal() {
+        // Same as usage_limits formats: unknown `{...}` placeholders are not substituted.
+        let ctx = ctx_used_tokens(35.0);
+        assert_eq!(
+            render_used_tokens(&ctx, &cfg_used_tokens_format("{used}k {total}")).as_deref(),
+            Some("15k {total}")
+        );
+    }
+
+    #[test]
+    fn test_used_tokens_format_keeps_threshold_style() {
+        let ctx = ctx_used_tokens(85.0);
+        let cfg = cfg_used_tokens(ContextWindowSubfieldConfig {
+            format: Some("{used}k".to_string()),
+            warn_threshold: Some(80.0),
+            warn_style: Some("yellow".to_string()),
+            ..Default::default()
+        });
+        let result = render_used_tokens(&ctx, &cfg).unwrap();
+        assert!(result.contains("\x1b[33m"), "expected yellow: {result:?}");
+        assert!(result.contains("15k"), "expected used tokens: {result:?}");
+        assert!(!result.contains("200k"), "size must not render: {result:?}");
+    }
+
+    #[test]
+    fn test_used_tokens_format_parent_threshold_fallback() {
+        let ctx = ctx_used_tokens(85.0);
+        let cfg = CshipConfig {
+            context_window: Some(ContextWindowConfig {
+                warn_threshold: Some(80.0),
+                warn_style: Some("yellow".to_string()),
+                used_tokens: Some(ContextWindowSubfieldConfig {
+                    format: Some("{used}k".to_string()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let result = render_used_tokens(&ctx, &cfg).unwrap();
+        assert!(result.contains("\x1b[33m"), "expected yellow: {result:?}");
+        assert!(result.contains("15k"), "expected used tokens: {result:?}");
+    }
+
+    #[test]
+    fn test_used_tokens_module_format_value_and_placeholders() {
+        // A format with `$` variables keeps the module format path: `$value` is the
+        // default rendering, `$style` the threshold style, placeholders still fill in.
+        let ctx = ctx_used_tokens(85.0);
+        let cfg = cfg_used_tokens(ContextWindowSubfieldConfig {
+            format: Some("[$value]($style) [{used}k]($style)".to_string()),
+            warn_threshold: Some(80.0),
+            warn_style: Some("yellow".to_string()),
+            ..Default::default()
+        });
+        let result = render_used_tokens(&ctx, &cfg).unwrap();
+        assert!(
+            result.contains("85%(15k/200k)"),
+            "expected $value: {result:?}"
+        );
+        assert!(
+            result.contains("15k\x1b[0m"),
+            "expected styled {{used}}: {result:?}"
+        );
+        assert_eq!(result.matches("\x1b[33m").count(), 2, "{result:?}");
+
+        let plain = render_used_tokens(
+            &ctx_used_tokens(35.0),
+            &cfg_used_tokens_format("ctx $value"),
+        );
+        assert_eq!(plain.as_deref(), Some("ctx 35%(15k/200k)"));
     }
 }
