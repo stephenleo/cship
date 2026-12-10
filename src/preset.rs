@@ -23,6 +23,9 @@ impl Preset {
             .lines()
             .nth(1)
             .and_then(|l| l.strip_prefix("# "))
+            // A CRLF checkout (Git on Windows) leaves a `\r` that `lines()`
+            // may not strip from every line.
+            .map(|l| l.trim_end_matches('\r'))
             .unwrap_or("")
     }
 }
@@ -113,42 +116,105 @@ fn unix_now() -> u64 {
 }
 
 /// Write `preset` to `path`. An existing file is only replaced with `force`,
-/// and is first copied to `<path>.cship-backup-<now>`, which is returned.
+/// and is first copied to `<path>.cship-backup-<now>` (with a `-1`, `-2`, ...
+/// suffix if that name is taken), which is returned. A symlink at `path` is
+/// written through, so the link stays a link; a dangling one counts as an
+/// existing file.
 pub(crate) fn write(
     preset: &Preset,
     path: &Path,
     force: bool,
     now: u64,
 ) -> Result<Option<PathBuf>, String> {
-    let exists = path.exists();
+    // symlink_metadata so a dangling symlink still counts as existing.
+    let exists = std::fs::symlink_metadata(path).is_ok();
     if exists && !force {
         return Err(format!(
             "{} already exists. Pass --force to replace it (the current file is backed up first).",
             path.display()
         ));
     }
-    if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
+    let target = resolve_symlinks(path)?;
+    if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir)
             .map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     }
-    let backup = if exists {
-        let backup = sibling(path, &format!("cship-backup-{now}"));
-        std::fs::copy(path, &backup)
-            .map_err(|e| format!("cannot write backup {}: {e}", backup.display()))?;
-        Some(backup)
-    } else {
-        None
+    let target_meta = std::fs::metadata(&target).ok();
+    let backup = match target_meta {
+        Some(_) => Some(backup(&target, path, now)?),
+        None => None,
     };
-    // Write to a sibling temp file and rename, so a failure never leaves a
-    // half-written config behind.
-    let tmp = sibling(path, "cship-tmp");
-    std::fs::write(&tmp, preset.toml)
-        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
+    // Write to a sibling temp file of the real target and rename, so a failure
+    // never leaves a half-written config behind.
+    let tmp = sibling(&target, &format!("cship-tmp-{}", std::process::id()));
+    if let Err(e) = std::fs::write(&tmp, preset.toml) {
         let _ = std::fs::remove_file(&tmp);
-        format!("cannot replace {}: {e}", path.display())
+        return Err(format!("cannot write {}: {e}", tmp.display()));
+    }
+    #[cfg(unix)]
+    if let Some(meta) = &target_meta {
+        // Keep the replaced file's mode (e.g. 0600) on the new file.
+        let _ = std::fs::set_permissions(&tmp, meta.permissions());
+    }
+    std::fs::rename(&tmp, &target).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot replace {}: {e}", target.display())
     })?;
     Ok(backup)
+}
+
+/// Follow symlinks at `path` to the file they finally name, which may not
+/// exist (a dangling link). A path that is not a symlink is returned as is.
+fn resolve_symlinks(path: &Path) -> Result<PathBuf, String> {
+    let mut current = path.to_path_buf();
+    for _ in 0..40 {
+        match std::fs::symlink_metadata(&current) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let link = std::fs::read_link(&current)
+                    .map_err(|e| format!("cannot read symlink {}: {e}", current.display()))?;
+                current = match current.parent() {
+                    Some(dir) if link.is_relative() => dir.join(link),
+                    _ => link,
+                };
+            }
+            _ => return Ok(current),
+        }
+    }
+    Err(format!("too many levels of symlinks at {}", path.display()))
+}
+
+/// Copy `source` to a new `<path>.cship-backup-<now>[-N]`, never overwriting
+/// an earlier backup.
+fn backup(source: &Path, path: &Path, now: u64) -> Result<PathBuf, String> {
+    let base = format!("cship-backup-{now}");
+    let mut n = 0u32;
+    loop {
+        let name = if n == 0 {
+            sibling(path, &base)
+        } else {
+            sibling(path, &format!("{base}-{n}"))
+        };
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&name)
+        {
+            Ok(mut file) => {
+                let copied = std::fs::File::open(source)
+                    .and_then(|mut src| std::io::copy(&mut src, &mut file));
+                return match copied {
+                    Ok(_) => Ok(name),
+                    Err(e) => {
+                        drop(file);
+                        let _ = std::fs::remove_file(&name);
+                        Err(format!("cannot write backup {}: {e}", name.display()))
+                    }
+                };
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < 10_000 => n += 1,
+            Err(e) => return Err(format!("cannot write backup {}: {e}", name.display())),
+        }
+    }
 }
 
 /// `path` with `.<suffix>` appended to its file name.
@@ -168,14 +234,40 @@ mod tests {
     const README: &str = include_str!("../README.md");
 
     /// The TOML after the header comment block.
-    fn body(preset: &Preset) -> &'static str {
-        let header_len: usize = preset
-            .toml
-            .lines()
-            .take_while(|l| l.starts_with('#') || l.is_empty())
-            .map(|l| l.len() + 1)
+    /// `text` with CRLF line endings turned into LF. Git on Windows checks
+    /// files out with CRLF, so docs and presets may use either.
+    fn lf(text: &str) -> String {
+        text.replace("\r\n", "\n")
+    }
+
+    /// The TOML after the header comment block, with LF line endings.
+    fn body(toml: &str) -> String {
+        let toml = lf(toml);
+        let header_len: usize = toml
+            .split_inclusive('\n')
+            .take_while(|l| l.starts_with('#') || l.trim().is_empty())
+            .map(str::len)
             .sum();
-        &preset.toml[header_len..]
+        toml[header_len..].to_string()
+    }
+
+    /// The contents of every ```` ```toml ```` block in `doc`, with LF line endings.
+    fn toml_blocks(doc: &str) -> Vec<String> {
+        lf(doc)
+            .split("```toml\n")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("```").map(|(block, _)| block.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn helpers_tolerate_crlf() {
+        let toml = "# cship preset: x\r\n# One line.\r\n\r\n[cship]\r\nlines = []\r\n";
+        assert_eq!(body(toml), "[cship]\nlines = []\n");
+        let preset = Preset { name: "x", toml };
+        assert_eq!(preset.description(), "One line.");
+        let doc = "intro\r\n```toml\r\n[cship]\r\nlines = []\r\n```\r\n";
+        assert_eq!(toml_blocks(doc), vec!["[cship]\nlines = []\n".to_string()]);
     }
 
     #[test]
@@ -213,9 +305,10 @@ mod tests {
 
     #[test]
     fn showcase_presets_match_the_showcase_page() {
+        let blocks = toml_blocks(SHOWCASE);
         for preset in PRESETS.iter().filter(|p| p.name != "default") {
             assert!(
-                SHOWCASE.contains(&format!("```toml\n{}```", body(preset))),
+                blocks.contains(&body(preset.toml)),
                 "docs/showcase.md has no TOML block matching preset {}",
                 preset.name
             );
@@ -234,16 +327,11 @@ mod tests {
     /// it does contain must match a preset, with that preset's command shown.
     #[test]
     fn readme_config_blocks_match_presets() {
-        let blocks: Vec<&str> = README
-            .split("```toml\n")
-            .skip(1)
-            .filter_map(|rest| rest.split_once("```").map(|(block, _)| block))
-            .filter(|block| block.contains("[cship]"))
-            .collect();
-        for block in blocks {
+        let blocks = toml_blocks(README);
+        for block in blocks.iter().filter(|block| block.contains("[cship]")) {
             let preset = PRESETS
                 .iter()
-                .find(|p| body(p) == block)
+                .find(|p| &body(p.toml) == block)
                 .unwrap_or_else(|| panic!("README.md config block matches no preset:\n{block}"));
             assert!(
                 README.contains(&format!(
@@ -307,6 +395,103 @@ mod tests {
             std::fs::read_to_string(&path).unwrap(),
             find("hero").unwrap().toml
         );
-        assert!(!dir.path().join("cship.toml.cship-tmp").exists());
+        let leftovers: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.contains("cship-tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    #[test]
+    fn write_twice_in_the_same_second_keeps_the_first_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cship.toml");
+        std::fs::write(&path, "mine").unwrap();
+        let first = write(find("hero").unwrap(), &path, true, 7)
+            .unwrap()
+            .expect("first backup");
+        let second = write(find("minimal").unwrap(), &path, true, 7)
+            .unwrap()
+            .expect("second backup");
+        assert_eq!(first, dir.path().join("cship.toml.cship-backup-7"));
+        assert_eq!(second, dir.path().join("cship.toml.cship-backup-7-1"));
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "mine");
+        assert_eq!(
+            std::fs::read_to_string(&second).unwrap(),
+            find("hero").unwrap().toml
+        );
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            find("minimal").unwrap().toml
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_keeps_file_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cship.toml");
+        std::fs::write(&path, "mine").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        write(find("hero").unwrap(), &path, true, 7).unwrap();
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_through_symlink_keeps_the_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("dotfiles/cship.toml");
+        std::fs::create_dir_all(real.parent().unwrap()).unwrap();
+        std::fs::write(&real, "mine").unwrap();
+        let link = dir.path().join("cship.toml");
+        std::os::unix::fs::symlink("dotfiles/cship.toml", &link).unwrap();
+
+        let err = write(find("hero").unwrap(), &link, false, 7).unwrap_err();
+        assert!(err.contains("--force"), "{err}");
+
+        let backup = write(find("hero").unwrap(), &link, true, 7)
+            .unwrap()
+            .expect("backup path");
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            std::fs::read_to_string(&real).unwrap(),
+            find("hero").unwrap().toml
+        );
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "mine");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_treats_dangling_symlink_as_existing() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("cship.toml");
+        let real = dir.path().join("missing/cship.toml");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let err = write(find("hero").unwrap(), &link, false, 7).unwrap_err();
+        assert!(err.contains("--force"), "{err}");
+        assert!(!real.exists());
+
+        let backup = write(find("hero").unwrap(), &link, true, 7).unwrap();
+        assert_eq!(backup, None);
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink()
+        );
+        assert_eq!(
+            std::fs::read_to_string(&real).unwrap(),
+            find("hero").unwrap().toml
+        );
     }
 }

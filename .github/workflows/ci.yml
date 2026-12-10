@@ -43,12 +43,16 @@ jobs:
             and (.owner.name | type == "string" and length > 0)
             and (.plugins | type == "array" and length > 0)
             and all(.plugins[]; (.name | type == "string" and length > 0)
-                                and (.source | type == "string" and startswith("./") and (contains("..") | not)))
+                                and (.source | if type == "string"
+                                               then startswith("./") and (contains("..") | not)
+                                               else type == "object" end))
           ' .claude-plugin/marketplace.json
-          for entry in $(jq -r '.plugins[] | "\(.name)=\(.source)"' .claude-plugin/marketplace.json); do
+          # Only relative-path sources live in this repo; object sources (github, url, ...) are fetched.
+          for entry in $(jq -r '.plugins[] | select(.source | type == "string") | "\(.name)=\(.source)"' .claude-plugin/marketplace.json); do
             name="${entry%%=*}"; dir="${entry#*=}"
             jq -e --arg n "$name" '.name == $n' "$dir/.claude-plugin/plugin.json"
             for skill in "$dir"/skills/*/SKILL.md; do
+              [ -e "$skill" ] || continue  # no skills: the glob stays unexpanded
               head -n 1 "$skill" | grep -qx -- '---' || { echo "::error file=$skill::missing frontmatter"; exit 1; }
               grep -q '^description: .' "$skill" || { echo "::error file=$skill::missing description"; exit 1; }
             done

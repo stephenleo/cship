@@ -25,9 +25,9 @@ curl -fsSL https://cship.dev/install.sh | bash   # binary, starter config, Claud
 cship explain                                    # preview every module against a sample session
 ```
 
-Then open a new Claude Code session: the statusline is already live. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`. Details are under [Install](#-install).
+Then open a new Claude Code session. The installer adds the cship `statusLine` to `~/.claude/settings.json` when that file exists (on Windows it also creates the file when `~/.claude` exists); otherwise it prints the line to add yourself. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`. Details are under [Install](#-install).
 
-To try a different look, `cship preset --list` names the built-in configs and `cship preset tokyo-night -o ~/.config/cship.toml --force` switches to one (the old file is backed up first).
+To try a different look, `cship preset --list` names the built-in configs and `cship preset tokyo-night -o ~/.config/cship.toml --force` switches to one (the old file is backed up first). `cship preset` needs cship 2.1.0 or later; check with `cship --version`.
 
 ## 🤔 Why cship?
 
@@ -56,7 +56,7 @@ Each of these projects does some things cship does not; the table covers the poi
 curl -fsSL https://cship.dev/install.sh | bash
 ```
 
-Auto-detects your OS and architecture (macOS arm64/x86_64, Linux x86_64/aarch64), downloads the binary to `~/.local/bin/cship`, creates a starter config at `~/.config/cship.toml` (the `default` preset, unless the file already exists), and wires cship into the coding agents it finds: the `statusLine` entry in `~/.claude/settings.json` for Claude Code, and the status line provider in `~/.codex/config.toml` for [Codex](https://cship.dev/codex) 0.171.0+. With both installed, it asks which to configure (both by default; every agent found when run non-interactively).
+Auto-detects your OS and architecture (macOS arm64/x86_64, Linux x86_64/aarch64), downloads the binary to `~/.local/bin/cship`, creates a starter config at `~/.config/cship.toml` (the `default` preset, unless the file already exists), and wires cship into the coding agents it finds: the `statusLine` entry in `~/.claude/settings.json` for Claude Code (only when that file already exists), and the status line provider in `~/.codex/config.toml` for [Codex](https://cship.dev/codex) 0.171.0+. With both installed, it asks which to configure (both by default; every agent found when run non-interactively).
 
 <details>
 <summary>Optional dependencies (Starship, libsecret-tools)</summary>
@@ -94,7 +94,7 @@ Run these in a Claude Code session (macOS, Linux and Windows):
 /cship:setup
 ```
 
-`/cship:setup` checks whether `cship` is on your PATH and, only after you confirm, runs the installer above for your OS. It then adds `"statusLine": {"type": "command", "command": "cship"}` to your Claude Code `settings.json` (under `CLAUDE_CONFIG_DIR` when set) if no `statusLine` is set there, and runs `cship explain` to confirm. An existing `statusLine` is never replaced.
+`/cship:setup` checks whether `cship` is on your PATH. If it is missing, the skill explains what the installer above does and asks you to run it yourself in your terminal (or with Claude Code's `!` prefix), since the installer can prompt for optional extras. It then adds `"statusLine": {"type": "command", "command": "cship"}` to your Claude Code `settings.json` (under `CLAUDE_CONFIG_DIR` when set) if no `statusLine` is set there, and runs `cship explain` to confirm. An existing `statusLine` is never replaced.
 
 ### 📦 Method 2: cargo install
 
@@ -112,7 +112,7 @@ After installing with `cargo` on **macOS / Linux**, wire the statusline manually
 }
 ```
 
-After installing with `cargo` on **Windows**, wire the statusline manually in `%APPDATA%\\Claude\\settings.json`:
+After installing with `cargo` on **Windows**, wire the statusline manually in `%USERPROFILE%\\.claude\\settings.json`:
 
 ```json
 {
@@ -126,7 +126,7 @@ After installing with `cargo` on **Windows**, wire the statusline manually in `%
 - You can also place a `cship.toml` in your project root for per-project overrides.
 - The `lines` array defines the rows of your statusline.
 - Each element is a format string mixing `$cship.<module>` tokens (native cship modules) with Starship module tokens (e.g. `$git_branch`).
-- Start from the [Showcase](#-showcase) config below, or pick any ready-to-use config at **[cship.dev/showcase](https://cship.dev/showcase)**. Each is a built-in preset: `cship preset --list` names them and `cship preset <name> -o ~/.config/cship.toml` writes one.
+- Start from the [Showcase](#-showcase) config below, or pick any ready-to-use config at **[cship.dev/showcase](https://cship.dev/showcase)**. Each is a built-in preset (2.1.0+): `cship preset --list` names them and `cship preset <name> -o ~/.config/cship.toml` writes one.
 
 ### 🧩 Available modules
 
@@ -250,7 +250,7 @@ The matching `~/.config/starship.toml` is on the [Showcase page](https://cship.d
 
 </details>
 
-**More configs** with screenshots (Minimal, Git-Aware Developer, Cost Guardian, Material Hex, Tokyo Night, Nerd Fonts): **[cship.dev/showcase](https://cship.dev/showcase)**. Each one is also a built-in preset: run `cship preset --list` to see them.
+**More configs** with screenshots (Minimal, Git-Aware Developer, Cost Guardian, Material Hex, Tokyo Night, Nerd Fonts): **[cship.dev/showcase](https://cship.dev/showcase)**. Each one is also a built-in preset: run `cship preset --list` (2.1.0+) to see them.
 
 ## 📚 Full documentation
 

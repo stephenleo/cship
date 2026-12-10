@@ -1615,8 +1615,10 @@ fn test_preset_name_prints_toml_that_renders() {
         let output = cship().args(["preset", name]).output().unwrap();
         assert!(output.status.success(), "preset {name} failed");
         let toml = String::from_utf8(output.stdout).unwrap();
+        // A CRLF checkout (Git on Windows) embeds the presets with CRLF.
         assert!(
-            toml.starts_with(&format!("# cship preset: {name}\n")),
+            toml.replace("\r\n", "\n")
+                .starts_with(&format!("# cship preset: {name}\n")),
             "{toml}"
         );
         assert!(toml.contains("[cship]"), "{toml}");

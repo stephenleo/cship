@@ -138,7 +138,7 @@ Write-Section "Config"
 if (-not (Test-Path $CONFIG_FILE)) {
     $created = $false
     try {
-        & $BIN preset default -o $CONFIG_FILE | Out-Null
+        & $BIN preset default -o $CONFIG_FILE 2>$null | Out-Null
         $created = ($LASTEXITCODE -eq 0)
     } catch { }
     if (-not $created -and -not (Test-Path $CONFIG_FILE)) {

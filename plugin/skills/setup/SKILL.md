@@ -1,6 +1,6 @@
 ---
 name: setup
-description: Install the cship binary if it is missing and set cship as the Claude Code statusline. Never replaces an existing statusLine and never runs the installer without the user's confirmation.
+description: Install the cship binary if it is missing and set cship as the Claude Code statusline. Never replaces an existing statusLine; asks the user to run the installer themselves.
 disable-model-invocation: true
 ---
 
@@ -11,7 +11,7 @@ Set up [cship](https://cship.dev) as the Claude Code statusline. Work through th
 Rules that apply to every step:
 
 - Never replace or edit an existing `statusLine` value. If one is set, report it and leave it.
-- Never run an installer until the user has said yes to it in this conversation. Ask, then stop and wait for the answer.
+- Never run an installer yourself. The user runs it (step 3).
 - Use the commands for the user's OS: the `sh` blocks on macOS and Linux, the PowerShell blocks on Windows.
 
 ## 1. Find the settings file
@@ -41,17 +41,16 @@ command -v cship || ls "$HOME/.local/bin/cship"
 
 If cship is found, note its path and go to step 4.
 
-## 3. Offer the installer (only with confirmation)
+## 3. Ask the user to run the installer
 
-Tell the user that cship is not installed and what the official installer does, then ask whether to run it:
+Do not run the installer yourself: it reads from the terminal and can prompt for optional extras, which can hang a tool call or let a stray keypress approve `sudo`. Tell the user that cship is not installed and what the official installer does:
 
 - downloads the cship binary to `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows) and creates `~/.config/cship.toml` if it does not exist;
-- adds the cship `statusLine` to `~/.claude/settings.json` (the default location, even when `CLAUDE_CONFIG_DIR` is set), and sets up Codex as well if it finds Codex;
+- offers to install Starship when it is missing (`curl -sS https://starship.rs/install.sh | sh` on macOS and Linux, winget on Windows) and, on Linux, `libsecret-tools` (`sudo apt-get install -y libsecret-tools`); both are optional and can be declined;
+- adds the cship `statusLine` to `~/.claude/settings.json` (the default location, even when `CLAUDE_CONFIG_DIR` is set) only when that file already exists (the Windows installer also creates it when `~/.claude` exists), keeps an existing `statusLine`, and sets up Codex as well if it finds Codex;
 - the scripts are at https://cship.dev/install.sh and https://cship.dev/install.ps1 for review.
 
-If the user declines, stop and point them to https://cship.dev for the manual steps. If they agree:
-
-Both installers keep an existing `statusLine`.
+Ask them to run the one-line command for their OS in their own terminal, or in this session with Claude Code's `!` prefix (for example `! curl -fsSL https://cship.dev/install.sh | bash`), and to tell you when it has finished. Then stop and wait. If they would rather not install, point them to https://cship.dev for the manual steps and stop.
 
 macOS / Linux:
 
@@ -65,7 +64,7 @@ Windows (PowerShell):
 irm https://cship.dev/install.ps1 | iex
 ```
 
-After it finishes, check step 2 again. If `cship` is still not on PATH, use the full path `~/.local/bin/cship` (`%USERPROFILE%\.local\bin\cship.exe`) in the next steps, and tell the user to add that folder to PATH (the installer prints the exact line). Do not edit shell profiles yourself.
+Once the user confirms it finished, check step 2 again. If `cship` is still not on PATH, use the full path `~/.local/bin/cship` (`%USERPROFILE%\.local\bin\cship.exe`) in the next steps, and tell the user to add that folder to PATH (the installer prints the exact line). Do not edit shell profiles yourself.
 
 ## 4. Add the statusLine only when none is set
 
