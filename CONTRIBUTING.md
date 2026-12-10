@@ -54,6 +54,18 @@ Most documentation lives in `docs/`; `CONTRIBUTING.md` at the repo root mirrors 
 - **New showcase or example** — add the `cship.toml` config block to `docs/showcase.md` and place any screenshot or GIF in `docs/examples/`.
 - **This guide** — `CONTRIBUTING.md` (repo root) and `docs/contributing.md` are kept in sync manually; if you edit either for any reason, update the other to match.
 
+## Regenerating the demo GIF
+
+The animated demo at the top of `README.md` and on the docs home page (`docs/examples/demo.gif`) is recorded with [VHS](https://github.com/charmbracelet/vhs) from `docs/examples/demo.tape`. The tape sources `docs/examples/demo/setup.sh`, which builds a small sandbox project under `/tmp/cship-demo` with three session payloads (normal, warn, critical) and uses the demo config in `docs/examples/demo/`.
+
+You need `vhs` (with its `ttyd` and `ffmpeg` dependencies), [Starship](https://starship.rs), and the JetBrainsMono Nerd Font installed. Then, from the repo root:
+
+```sh
+cargo build --release && vhs docs/examples/demo.tape
+```
+
+Keep the output under 2 MB, and look through the result for broken glyphs before committing it.
+
 ## Opening a PR
 
 1. Make sure all four checks above pass.

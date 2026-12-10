@@ -7,7 +7,7 @@ const { Layout } = DefaultTheme
   <Layout>
     <template #home-hero-after>
       <div class="custom-hero-image">
-        <img src="/examples/cship.png" alt="CShip Status Line Preview" />
+        <img src="/examples/demo.gif" alt="CShip statusline demo: a Starship passthrough row above native CShip modules, with the context bar, cost and usage limits moving from normal to warn to critical" />
       </div>
     </template>
   </Layout>
