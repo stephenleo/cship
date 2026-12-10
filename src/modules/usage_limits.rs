@@ -277,11 +277,64 @@ pub(crate) fn stdin_only(ul_cfg: Option<&UsageLimitsConfig>) -> bool {
     ul_cfg.and_then(|c| c.stdin_only) == Some(true)
 }
 
+/// Claude Code env vars that route a session to a third-party API provider, with
+/// the provider name used in diagnostics. The statusline command is a child of
+/// Claude Code, so it inherits them. Such a session is not billed against the
+/// logged-in subscription, so that account's OAuth quota does not apply to it.
+const THIRD_PARTY_PROVIDER_VARS: [(&str, &str); 3] = [
+    ("CLAUDE_CODE_USE_BEDROCK", "Amazon Bedrock"),
+    ("CLAUDE_CODE_USE_VERTEX", "Google Vertex AI"),
+    ("CLAUDE_CODE_USE_FOUNDRY", "Microsoft Foundry"),
+];
+
+/// Truthy env value, as Claude Code reads its own flags: `1`, `true`, `yes` or
+/// `on`, case-insensitive and ignoring surrounding whitespace. Anything else
+/// (`0`, `false`, empty) is not set.
+fn is_env_truthy(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
+}
+
+/// The third-party provider the session uses, if any, looked up through
+/// `lookup` (an env reader) so tests need not touch the process environment.
+fn third_party_provider_with(lookup: impl Fn(&str) -> Option<String>) -> Option<&'static str> {
+    THIRD_PARTY_PROVIDER_VARS
+        .iter()
+        .find(|(var, _)| lookup(var).is_some_and(|v| is_env_truthy(&v)))
+        .map(|(_, name)| *name)
+}
+
+/// The third-party API provider (Bedrock, Vertex, Foundry) this Claude Code
+/// session uses, or `None` for the default Anthropic API.
+#[cfg(not(test))]
+pub(crate) fn third_party_provider() -> Option<&'static str> {
+    third_party_provider_with(|var| std::env::var(var).ok())
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Env values the test-build `third_party_provider` reads instead of the
+    /// process environment. Set through `tests::ProviderEnvGuard`.
+    static TEST_PROVIDER_ENV: std::cell::RefCell<Vec<(String, String)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+#[cfg(test)]
+pub(crate) fn third_party_provider() -> Option<&'static str> {
+    TEST_PROVIDER_ENV.with(|env| {
+        let env = env.borrow();
+        third_party_provider_with(|var| env.iter().find(|(k, _)| k == var).map(|(_, v)| v.clone()))
+    })
+}
+
 /// Stdin `rate_limits` always provides the freshest 5h/7d values (sent every render
 /// by Claude Code; under Codex, `ctx.rate_limits` is filled from the Codex
 /// snapshot instead). Cache/OAuth provide per-model + extra usage data.
 ///
-/// With `stdin_only = true`, or under Codex, the OAuth path is skipped (no
+/// With `stdin_only = true`, under Codex, or when the session uses a third-party
+/// API provider (Bedrock, Vertex, Foundry), the OAuth path is skipped (no
 /// credential read, no fetch). Otherwise a token failure is non-fatal: stdin data is still usable.
 fn resolve_data_uncached(ctx: &Context, cfg: &CshipConfig) -> Option<UsageLimitsData> {
     let ul_cfg = cfg.usage_limits.as_ref();
@@ -301,6 +354,11 @@ fn resolve_data_uncached(ctx: &Context, cfg: &CshipConfig) -> Option<UsageLimits
         None
     } else if !ctx.host.has_claude_credentials() {
         tracing::debug!("cship.usage_limits: Codex host; skipping OAuth usage API");
+        None
+    } else if let Some(provider) = third_party_provider() {
+        // The OAuth quota belongs to the logged-in subscription, not to the
+        // provider this session bills against, so showing it would mislead.
+        tracing::debug!("cship.usage_limits: session uses {provider}; skipping OAuth usage API");
         None
     } else {
         resolve_full_data(ctx, ul_cfg)
@@ -3214,6 +3272,26 @@ mod tests {
         }
     }
 
+    /// Sets the env values the test-build `third_party_provider` sees, and
+    /// clears them on drop because cargo reuses worker threads between tests.
+    struct ProviderEnvGuard;
+    impl ProviderEnvGuard {
+        fn set(vars: &[(&str, &str)]) -> Self {
+            TEST_PROVIDER_ENV.with(|e| {
+                *e.borrow_mut() = vars
+                    .iter()
+                    .map(|(k, v)| (k.to_string(), v.to_string()))
+                    .collect()
+            });
+            ProviderEnvGuard
+        }
+    }
+    impl Drop for ProviderEnvGuard {
+        fn drop(&mut self) {
+            TEST_PROVIDER_ENV.with(|e| e.borrow_mut().clear());
+        }
+    }
+
     fn full_data_calls() -> u32 {
         TEST_FULL_DATA_CALLS.with(|n| n.get())
     }
@@ -3448,5 +3526,86 @@ mod tests {
         assert!(!stdin_only(Some(&cfg)));
         assert!(!stdin_only(None));
         assert!(stdin_only(stdin_only_cfg().usage_limits.as_ref()));
+    }
+
+    // ── #199: third-party API provider (Bedrock / Vertex / Foundry) ─────────
+
+    fn lookup_from<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
+        move |key| {
+            vars.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| v.to_string())
+        }
+    }
+
+    #[test]
+    fn test_is_env_truthy() {
+        for v in ["1", "true", "TRUE", "True", "yes", "on", " 1 "] {
+            assert!(is_env_truthy(v), "{v:?} should be truthy");
+        }
+        for v in ["0", "", "false", "FALSE", "no", "off", "2", "bedrock"] {
+            assert!(!is_env_truthy(v), "{v:?} should not be truthy");
+        }
+    }
+
+    #[test]
+    fn test_third_party_provider_detects_each_var() {
+        let cases = [
+            ("CLAUDE_CODE_USE_BEDROCK", "Amazon Bedrock"),
+            ("CLAUDE_CODE_USE_VERTEX", "Google Vertex AI"),
+            ("CLAUDE_CODE_USE_FOUNDRY", "Microsoft Foundry"),
+        ];
+        for (var, name) in cases {
+            let vars = [(var, "1")];
+            assert_eq!(third_party_provider_with(lookup_from(&vars)), Some(name));
+        }
+    }
+
+    #[test]
+    fn test_third_party_provider_none_when_unset_or_falsy() {
+        assert_eq!(third_party_provider_with(|_| None), None);
+        let vars = [
+            ("CLAUDE_CODE_USE_BEDROCK", "0"),
+            ("CLAUDE_CODE_USE_VERTEX", ""),
+            ("CLAUDE_CODE_USE_FOUNDRY", "false"),
+        ];
+        assert_eq!(third_party_provider_with(lookup_from(&vars)), None);
+    }
+
+    /// Bedrock session with no stdin `rate_limits`: the OAuth path never runs,
+    /// so the subscription's quota and extra usage are not shown.
+    #[test]
+    fn test_third_party_provider_skips_oauth_path() {
+        let _full = FullDataGuard::set(api_data_with_oauth_only_fields());
+        let _env = ProviderEnvGuard::set(&[("CLAUDE_CODE_USE_BEDROCK", "1")]);
+        let (_dir, ctx) = ctx_with_transcript();
+        let cfg = CshipConfig::default();
+        assert!(render(&ctx, &cfg).is_none());
+        assert!(render_extra_usage(&ctx, &cfg).is_none());
+        assert!(render_opus(&ctx, &cfg).is_none());
+        assert_eq!(full_data_calls(), 0, "OAuth path must not run");
+    }
+
+    /// Stdin `rate_limits`, if a provider session ever sends them, still render.
+    #[test]
+    fn test_third_party_provider_keeps_stdin_windows() {
+        let _full = FullDataGuard::set(api_data_with_oauth_only_fields());
+        let _env = ProviderEnvGuard::set(&[("CLAUDE_CODE_USE_VERTEX", "true")]);
+        let (_dir, ctx) = ctx_with_pcts(20.0, 10.0);
+        let out = render(&ctx, &CshipConfig::default()).expect("stdin windows must render");
+        assert_eq!(full_data_calls(), 0, "OAuth path must not run");
+        assert!(out.contains("5h: 20%"), "stdin 5h: {out}");
+        assert!(!out.contains("extra"), "no API extra usage: {out}");
+    }
+
+    /// A falsy provider var leaves the OAuth path on.
+    #[test]
+    fn test_falsy_provider_var_keeps_oauth_path() {
+        let _full = FullDataGuard::set(api_data_with_oauth_only_fields());
+        let _env = ProviderEnvGuard::set(&[("CLAUDE_CODE_USE_BEDROCK", "0")]);
+        let (_dir, ctx) = ctx_with_pcts(20.0, 10.0);
+        let out = render(&ctx, &CshipConfig::default()).unwrap();
+        assert_eq!(full_data_calls(), 1);
+        assert!(out.contains("extra"), "API extra usage: {out}");
     }
 }

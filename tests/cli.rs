@@ -1261,6 +1261,105 @@ fn test_usage_limits_composite_omits_window_absent_from_stdin() {
     assert_eq!(stdout.lines().count(), 1, "one line: {stdout:?}");
 }
 
+// ── #199: third-party API provider skips the OAuth usage API ───────────────
+
+const PROVIDER_VARS: [&str; 3] = [
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+];
+const OAUTH_SKIP_LOG: &str = "skipping OAuth usage API";
+
+/// Session JSON with a `transcript_path` (so the OAuth path is eligible) and,
+/// when `with_rate_limits`, the stdin 5h/7d windows from the fixture.
+fn provider_session_json(dir: &std::path::Path, with_rate_limits: bool) -> String {
+    let raw = std::fs::read_to_string("tests/fixtures/sample_input_rate_limits.json").unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    let obj = v.as_object_mut().unwrap();
+    obj.insert(
+        "transcript_path".into(),
+        dir.join("t.jsonl").to_str().unwrap().into(),
+    );
+    if !with_rate_limits {
+        obj.remove("rate_limits");
+    }
+    v.to_string()
+}
+
+/// Runs cship with every provider var removed, then `vars` set. Setting env on
+/// the child process keeps this race-free across parallel tests.
+fn run_with_provider_env(vars: &[(&str, &str)], stdin: String) -> (String, String) {
+    let mut cmd = cship();
+    for var in PROVIDER_VARS {
+        cmd.env_remove(var);
+    }
+    for (k, v) in vars {
+        cmd.env(k, v);
+    }
+    let out = cmd
+        .args(["--config", "tests/fixtures/usage_limits_provider.toml"])
+        .env("RUST_LOG", "cship=debug")
+        .write_stdin(stdin)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn test_usage_limits_provider_session_skips_oauth_and_renders_cleanly() {
+    let dir = tempfile::tempdir().unwrap();
+    for (var, name) in [
+        ("CLAUDE_CODE_USE_BEDROCK", "Amazon Bedrock"),
+        ("CLAUDE_CODE_USE_VERTEX", "Google Vertex AI"),
+        ("CLAUDE_CODE_USE_FOUNDRY", "Microsoft Foundry"),
+    ] {
+        let (stdout, stderr) =
+            run_with_provider_env(&[(var, "1")], provider_session_json(dir.path(), false));
+        // Usage tokens hide entirely: no stray separator after the model.
+        assert_eq!(stdout, "Test\n", "{var}: {stdout:?}");
+        assert!(
+            stderr.contains(&format!("session uses {name}; {OAUTH_SKIP_LOG}")),
+            "{var}: {stderr}"
+        );
+        assert!(
+            !stderr.contains("credential retrieval failed"),
+            "{var}: credential must not be read: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn test_usage_limits_provider_session_keeps_stdin_windows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (stdout, stderr) = run_with_provider_env(
+        &[("CLAUDE_CODE_USE_BEDROCK", "true")],
+        provider_session_json(dir.path(), true),
+    );
+    assert_eq!(stdout, "Test 5h: 42% | 7d: 75%\n");
+    assert!(stderr.contains(OAUTH_SKIP_LOG), "{stderr}");
+}
+
+#[test]
+fn test_usage_limits_without_provider_does_not_skip_oauth() {
+    let dir = tempfile::tempdir().unwrap();
+    for vars in [
+        &[][..],
+        &[("CLAUDE_CODE_USE_BEDROCK", "0")][..],
+        &[("CLAUDE_CODE_USE_VERTEX", "")][..],
+        &[("CLAUDE_CODE_USE_FOUNDRY", "false")][..],
+    ] {
+        let (_stdout, stderr) =
+            run_with_provider_env(vars, provider_session_json(dir.path(), false));
+        // Whether the (isolated, absent) credential lookup then fails or a
+        // host keychain answers varies by machine; the skip must not happen.
+        assert!(!stderr.contains(OAUTH_SKIP_LOG), "{vars:?}: {stderr}");
+    }
+}
+
 // ── Story 7.6: Starship-compatible format field integration tests ──────────
 
 #[test]

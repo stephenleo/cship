@@ -320,6 +320,15 @@ fn error_hint_for(
                 )
             }
         }
+        "usage_limits" if crate::modules::usage_limits::third_party_provider().is_some() => {
+            // No credential probe: the render path skips the OAuth lookup for a
+            // third-party provider session, so its state can't be the cause.
+            let provider = crate::modules::usage_limits::third_party_provider().unwrap_or_default();
+            (
+                format!("usage_limits returned no data: this session uses {provider}, so the OAuth usage API is skipped"),
+                "Subscription quotas do not apply to third-party API providers, so only `rate_limits` from Claude Code's session JSON can render here. Unset CLAUDE_CODE_USE_BEDROCK / CLAUDE_CODE_USE_VERTEX / CLAUDE_CODE_USE_FOUNDRY to use your Claude subscription instead.".into(),
+            )
+        }
         "usage_limits" => {
             // Probe credential state to distinguish missing token from expired token.
             // NOTE: This arm spawns a subprocess or reads a file — acceptable for the

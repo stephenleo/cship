@@ -1,0 +1,9 @@
+# Model plus usage tokens; each usage format carries its own leading space so
+# an absent token leaves no stray separator behind.
+[cship]
+lines = ["$cship.model$cship.usage_limits$cship.usage_limits.extra_usage"]
+
+[cship.usage_limits]
+five_hour_format = " 5h: {pct}%"
+seven_day_format = "7d: {pct}%"
+extra_usage_format = " extra: {pct}%"
