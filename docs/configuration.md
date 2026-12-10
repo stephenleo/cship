@@ -277,9 +277,22 @@ Displays detailed context window token counts. The parent token shows used/total
 | `$cship.context_window.current_usage_output_tokens` | Current turn output tokens |
 | `$cship.context_window.current_usage_cache_creation_input_tokens` | Cache creation tokens |
 | `$cship.context_window.current_usage_cache_read_input_tokens` | Cache read tokens |
-| `$cship.context_window.used_tokens` | Token counts computed from `current_usage` (`input_tokens + cache_creation + cache_read`) and `context_window_size`. Percentage from the API's `used_percentage` field — may not equal `used/total × 100` as the API includes overhead (e.g. system prompt, tool schemas). Renders as e.g. `8%(79k/1000k)`. Returns nothing before first API call. |
+| `$cship.context_window.used_tokens` | Token counts computed from `current_usage` (`input_tokens + cache_creation + cache_read`) and `context_window_size`. Percentage from the API's `used_percentage` field — may not equal `used/total × 100` as the API includes overhead (e.g. system prompt, tool schemas). Renders as e.g. `8%(79k/1000k)`; change this with `format` (see below). Returns nothing before first API call. |
 
 Each sub-field supports `style`, `symbol`, `format`, `warn_threshold`, `warn_style`, `critical_threshold`, `critical_style`, `disabled`, and `invert_threshold`.
+
+**`used_tokens` format:** `[cship.context_window.used_tokens]` accepts a `format` with the placeholders `{pct}` (integer `used_percentage`), `{used}` (tokens used, in thousands) and `{size}` (`context_window_size`, in thousands). The default is `{pct}%({used}k/{size}k)`. Unknown placeholders are left as written. A format with only placeholders and text is styled as a whole, so `style` and the threshold styles still apply; a format that uses `$value` or `$style` works as for the other sub-fields, with `$value` being the default output.
+
+Since Claude Code 2.1.336, `used_percentage` is measured against the auto-compact window (400K by default on 1M models), while `context_window_size` still reports the model's full window, so the default output mixes two denominators (e.g. `45%(181k/1000k)`). Claude Code does not send the auto-compact window size, so cship cannot print the matching denominator. Pick the numbers you want instead:
+
+```toml
+[cship.context_window.used_tokens]
+format = "{used}k"            # 181k
+# format = "{pct}%"           # 45%, against the auto-compact window
+# format = "{used}k/{size}k"  # 181k/1000k, against the full window
+warn_threshold = 70.0         # compares used_percentage
+warn_style = "yellow"
+```
 
 **`invert_threshold`** — set to `true` for metrics where *low* is bad (e.g. `remaining_percentage`): the warning fires when value falls *below* the threshold.
 

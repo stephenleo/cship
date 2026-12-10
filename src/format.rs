@@ -30,6 +30,22 @@ pub fn render_styled_value(
     sub_cfg: Option<&crate::config::SubfieldConfig>,
     parent: Option<&dyn crate::config::HasThresholdStyle>,
 ) -> Option<String> {
+    let fmt = sub_cfg
+        .and_then(|c| c.format.as_deref())
+        .or_else(|| parent.and_then(|p| p.format_str()));
+    render_styled_value_with_format(val_str, threshold_val, sub_cfg, parent, fmt)
+}
+
+/// Same as [`render_styled_value`], but with the module format string given by the
+/// caller instead of resolved from `sub_cfg` / `parent`. `fmt = None` takes the
+/// default path (whole value styled with the threshold style).
+pub fn render_styled_value_with_format(
+    val_str: &str,
+    threshold_val: Option<f64>,
+    sub_cfg: Option<&crate::config::SubfieldConfig>,
+    parent: Option<&dyn crate::config::HasThresholdStyle>,
+    fmt: Option<&str>,
+) -> Option<String> {
     // Resolve all fields with sub → parent fallback
     let style = sub_cfg
         .and_then(|c| c.style.as_deref())
@@ -59,9 +75,6 @@ pub fn render_styled_value(
     }
 
     // Format path: resolve symbol, threshold style, then apply format
-    let fmt = sub_cfg
-        .and_then(|c| c.format.as_deref())
-        .or_else(|| parent.and_then(|p| p.format_str()));
     if let Some(fmt) = fmt {
         let symbol = sub_cfg
             .and_then(|c| c.symbol.as_deref())
