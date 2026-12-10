@@ -82,6 +82,18 @@ Installs to `%USERPROFILE%\.local\bin\cship.exe`, writes config to `%USERPROFILE
 
 > You can inspect the script before running: [install.ps1](https://cship.dev/install.ps1)
 
+### 🧩 Method 1c: Install from inside Claude Code (plugin)
+
+Run these in a Claude Code session (macOS, Linux and Windows):
+
+```
+/plugin marketplace add stephenleo/cship
+/plugin install cship@cship
+/cship:setup
+```
+
+`/cship:setup` checks whether `cship` is on your PATH and, only after you confirm, runs the installer above for your OS. It then adds `"statusLine": {"type": "command", "command": "cship"}` to your Claude Code `settings.json` (under `CLAUDE_CONFIG_DIR` when set) if no `statusLine` is set there, and runs `cship explain` to confirm. An existing `statusLine` is never replaced.
+
 ### 📦 Method 2: cargo install
 
 Requires the Rust toolchain.

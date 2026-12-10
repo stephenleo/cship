@@ -1,0 +1,14 @@
+{
+  "name": "cship",
+  "displayName": "CShip",
+  "version": "1.0.0",
+  "description": "Install cship and set it as your Claude Code statusline with /cship:setup",
+  "author": {
+    "name": "stephenleo",
+    "url": "https://github.com/stephenleo"
+  },
+  "homepage": "https://cship.dev",
+  "repository": "https://github.com/stephenleo/cship",
+  "license": "Apache-2.0",
+  "keywords": ["statusline", "starship", "terminal"]
+}

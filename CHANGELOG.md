@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## [Unreleased]
 
 ### Added
+- cship can now be installed from inside Claude Code through its plugin marketplace: `/plugin marketplace add stephenleo/cship`, `/plugin install cship@cship`, then `/cship:setup`. The setup skill runs the official installer for your OS only after you confirm, adds the cship `statusLine` to `settings.json` (respecting `CLAUDE_CONFIG_DIR`) only when none is set, and runs `cship explain` to confirm. CI now validates the marketplace and plugin manifests ([#229](https://github.com/stephenleo/cship/issues/229))
 - Added `{pct}`, `{used}` and `{size}` placeholders to the `format` of `[cship.context_window.used_tokens]`, so the token count can render without the mixed denominators Claude Code 2.1.336+ produces (`used_percentage` counts against the auto-compact window, `context_window_size` is the full model window). For example, `format = "{used}k"` renders `181k`. A placeholder-only format keeps the threshold styling; with no `format` the output is unchanged ([#223](https://github.com/stephenleo/cship/issues/223))
 
 ### Fixed

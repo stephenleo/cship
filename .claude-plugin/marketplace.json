@@ -1,0 +1,17 @@
+{
+  "name": "cship",
+  "description": "CShip, a fully customizable statusline for Claude Code",
+  "owner": {
+    "name": "stephenleo",
+    "url": "https://github.com/stephenleo"
+  },
+  "plugins": [
+    {
+      "name": "cship",
+      "source": "./plugin",
+      "description": "Install cship and set it as your Claude Code statusline with /cship:setup",
+      "category": "productivity",
+      "tags": ["statusline", "starship", "terminal"]
+    }
+  ]
+}

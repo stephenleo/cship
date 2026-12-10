@@ -31,3 +31,25 @@ jobs:
       - name: Check config schema is up to date
         if: matrix.os == 'ubuntu-latest'
         run: cargo run --release -- config-schema | diff - docs/public/config-schema.json
+      - name: Check Claude Code plugin manifests
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            claude plugin validate --strict .
+          fi
+          # Required fields per https://code.claude.com/docs/en/plugins/marketplace-reference.md
+          jq -e '
+            (.name | type == "string" and test("^[A-Za-z0-9][A-Za-z0-9._-]*$"))
+            and (.owner.name | type == "string" and length > 0)
+            and (.plugins | type == "array" and length > 0)
+            and all(.plugins[]; (.name | type == "string" and length > 0)
+                                and (.source | type == "string" and startswith("./") and (contains("..") | not)))
+          ' .claude-plugin/marketplace.json
+          for entry in $(jq -r '.plugins[] | "\(.name)=\(.source)"' .claude-plugin/marketplace.json); do
+            name="${entry%%=*}"; dir="${entry#*=}"
+            jq -e --arg n "$name" '.name == $n' "$dir/.claude-plugin/plugin.json"
+            for skill in "$dir"/skills/*/SKILL.md; do
+              head -n 1 "$skill" | grep -qx -- '---' || { echo "::error file=$skill::missing frontmatter"; exit 1; }
+              grep -q '^description: .' "$skill" || { echo "::error file=$skill::missing description"; exit 1; }
+            done
+          done
