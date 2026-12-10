@@ -113,6 +113,22 @@ not enabled on your Enterprise account).
 
 ---
 
+## Why does `cship.usage_limits` show nothing when I use Bedrock, Vertex AI or Foundry? {#usage-limits-third-party-provider}
+
+Subscription quotas don't apply to a session that runs on a third-party API
+provider, so cship doesn't show them there. When Claude Code runs with
+`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY`
+set to a truthy value (`1`, `true`, `yes` or `on`), cship inherits that variable
+and skips the OAuth usage API, which would otherwise report the quota of
+whichever Claude account you are logged in with. The module then uses only the
+`rate_limits` Claude Code sends in the session JSON, which such sessions don't
+include, so `$cship.usage_limits` and its tokens (including `extra_usage`)
+render nothing. Sessions without these variables, or with them set to `0`,
+`false` or empty, are unaffected, so one config works for both kinds of
+project.
+
+---
+
 ## Why does `$cship.effort` show nothing?
 
 The `effort` module renders the session's reasoning effort level, which Claude Code only sends when the **active model supports the effort parameter**. If you're on a model without effort support, the field is absent and the module renders nothing — switch to a model that supports `/effort` (or run `cship explain` to confirm whether an `effort` value is present in the context).
