@@ -1,0 +1,26 @@
+{
+  "session_id": "test-session-id",
+  "cwd": "/tmp",
+  "version": "1.0.0",
+  "exceeds_200k_tokens": false,
+  "model": {
+    "id": "claude-test",
+    "display_name": "Test"
+  },
+  "workspace": {
+    "current_dir": "/tmp",
+    "project_dir": "/tmp"
+  },
+  "output_style": {
+    "name": "default"
+  },
+  "cost": {
+    "total_cost_usd": 0.0
+  },
+  "rate_limits": {
+    "seven_day": {
+      "used_percentage": 13.0,
+      "resets_at": 9999999999
+    }
+  }
+}
