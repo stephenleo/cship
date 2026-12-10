@@ -51,20 +51,18 @@ Tell the user that cship is not installed and what the official installer does, 
 
 If the user declines, stop and point them to https://cship.dev for the manual steps. If they agree:
 
-macOS / Linux (`install.sh` keeps an existing `statusLine`):
+Both installers keep an existing `statusLine`.
+
+macOS / Linux:
 
 ```sh
 curl -fsSL https://cship.dev/install.sh | bash
 ```
 
-Windows: `install.ps1` replaces an existing `statusLine`, so back up the default settings file first and restore it afterwards when it had one. Run as one PowerShell script:
+Windows (PowerShell):
 
 ```powershell
-$default = Join-Path $env:USERPROFILE '.claude\settings.json'
-$backup = "$default.cship-backup"
-if ((Test-Path $default) -and (Select-String -Path $default -Pattern '"statusLine"' -Quiet)) { Copy-Item $default $backup -Force }
-try { irm https://cship.dev/install.ps1 | iex }
-finally { if (Test-Path $backup) { Move-Item $backup $default -Force; 'Restored the existing statusLine' } }
+irm https://cship.dev/install.ps1 | iex
 ```
 
 After it finishes, check step 2 again. If `cship` is still not on PATH, use the full path `~/.local/bin/cship` (`%USERPROFILE%\.local\bin\cship.exe`) in the next steps, and tell the user to add that folder to PATH (the installer prints the exact line). Do not edit shell profiles yourself.

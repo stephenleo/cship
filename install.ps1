@@ -271,15 +271,16 @@ if ($setupClaude) {
         Write-Ok "Claude Code: created $(Format-Path $SETTINGS) with statusLine"
     } else {
         $json = Get-Content $SETTINGS -Raw | ConvertFrom-Json
-        $statusLineValue = [PSCustomObject]@{ type = "command"; command = "cship" }
-        if (-not $json.PSObject.Properties["statusLine"]) {
-            $json | Add-Member -NotePropertyName "statusLine" -NotePropertyValue $statusLineValue
+        if ($json.PSObject.Properties["statusLine"]) {
+            # Same as install.sh: never replace a statusLine the user already set.
+            Write-Info "Claude Code: statusLine already set in $(Format-Path $SETTINGS), left as is"
         } else {
-            $json.statusLine = $statusLineValue
+            $statusLineValue = [PSCustomObject]@{ type = "command"; command = "cship" }
+            $json | Add-Member -NotePropertyName "statusLine" -NotePropertyValue $statusLineValue
+            $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+            [System.IO.File]::WriteAllText($SETTINGS, ($json | ConvertTo-Json -Depth 100), $utf8NoBom)
+            Write-Ok "Claude Code: statusLine added to $(Format-Path $SETTINGS)"
         }
-        $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-        [System.IO.File]::WriteAllText($SETTINGS, ($json | ConvertTo-Json -Depth 100), $utf8NoBom)
-        Write-Ok "Claude Code: statusLine set in $(Format-Path $SETTINGS)"
     }
 }
 
