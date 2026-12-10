@@ -2,7 +2,7 @@
 
 Ready-to-use `cship.toml` configurations, from the recommended full-featured setup down to a minimal single-line bar.
 
-Each one is built into cship as a preset. Write it to your config with the `cship preset` command shown above its TOML, list them all with `cship preset --list`, or print one to the terminal with `cship preset <name>`. If the file already exists, `cship preset` leaves it alone unless you add `--force`, which first saves the old file as `cship.toml.cship-backup-<timestamp>`. The installer's starter config is the `default` preset.
+Each one is built into cship as a preset (`cship preset` needs cship 2.1.0 or later; check with `cship --version`). Write it to your config with the `cship preset` command shown above its TOML, list them all with `cship preset --list`, or print one to the terminal with `cship preset <name>`. If the file already exists, `cship preset` leaves it alone unless you add `--force`, which first saves the old file as `cship.toml.cship-backup-<timestamp>`. The installer's starter config is the `default` preset.
 
 
 ---

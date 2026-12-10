@@ -23,7 +23,7 @@ Run `cship config-schema` to print the same schema locally.
 
 ## Presets
 
-cship ships complete configs you can start from. `default` is the starter config the installers write; the others are the configs on the [Showcase](/showcase) page.
+cship ships complete configs you can start from. `default` is the starter config the installers write; the others are the configs on the [Showcase](/showcase) page. `cship preset` needs cship 2.1.0 or later; check with `cship --version`.
 
 ```sh
 cship preset --list                                # names and one-line descriptions
@@ -46,7 +46,7 @@ cship preset tokyo-night -o ~/.config/cship.toml   # write it to a file
 |--------|-------------|
 | `-l`, `--list` | List the presets instead of printing one. |
 | `-o`, `--output <PATH>` | Write the preset to `PATH` instead of printing it. Missing parent directories are created. |
-| `--force` | With `--output`, replace an existing file. The old file is first copied to `<PATH>.cship-backup-<unix-timestamp>`. Without `--force`, an existing file is left unchanged and the command exits with status 1. |
+| `--force` | With `--output`, replace an existing file. The old file is first copied to `<PATH>.cship-backup-<unix-timestamp>`, with a `-1`, `-2`, ... suffix if that name is taken, so an earlier backup is never overwritten. If `PATH` is a symlink, the file it points to is replaced and the link is kept. Without `--force`, an existing file is left unchanged and the command exits with status 1. |
 
 Presets that use Starship modules (`$directory`, `$git_branch`, `$starship_prompt` and so on) need [Starship](https://starship.rs) installed for those parts to render. `nerd-fonts` and `hero` use Nerd Font glyphs.
 
