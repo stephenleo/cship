@@ -150,16 +150,19 @@ pub fn render_used_tokens(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
     };
     let parent = cw_cfg.map(|c| c as &dyn crate::config::HasThresholdStyle);
     match sub_cfg.and_then(|c| c.format.as_deref()) {
-        // Plain template (no `$` variables): the filled-in template is the value,
-        // styled as a whole with the threshold style, like the default output.
-        Some(fmt) if !fmt.contains('$') => crate::format::render_styled_value_with_format(
-            &fill(fmt),
-            Some(pct),
-            sub_cfg,
-            parent,
-            None,
-        ),
-        // Module format (`$value`, `$style`, ...): placeholders are filled in and
+        // Plain template (no `$` variables and no `[...](style)` spans): the
+        // filled-in template is the value, styled as a whole with the threshold
+        // style, like the default output.
+        Some(fmt) if !fmt.contains('$') && !fmt.contains('[') => {
+            crate::format::render_styled_value_with_format(
+                &fill(fmt),
+                Some(pct),
+                sub_cfg,
+                parent,
+                None,
+            )
+        }
+        // Module format (`$value`, `$style`, `[...](style)` spans): placeholders are filled in and
         // `$value` stays the default `{pct}%({used}k/{size}k)` rendering.
         Some(fmt) => crate::format::render_styled_value_with_format(
             &fill(DEFAULT_USED_TOKENS_FORMAT),
@@ -1330,6 +1333,19 @@ mod tests {
         let result = render_used_tokens(&ctx, &cfg).unwrap();
         assert!(result.contains("\x1b[33m"), "expected yellow: {result:?}");
         assert!(result.contains("15k"), "expected used tokens: {result:?}");
+    }
+
+    #[test]
+    fn test_used_tokens_format_style_span_without_dollar() {
+        // A `$`-free format with a `[...](style)` span still parses the span, as
+        // it did before the placeholders were added, instead of printing brackets.
+        let ctx = ctx_used_tokens(35.0);
+        let render = |fmt: &str| render_used_tokens(&ctx, &cfg_used_tokens_format(fmt));
+        assert_eq!(
+            render("[{used}k](bold)").as_deref(),
+            Some("\x1b[1m15k\x1b[0m")
+        );
+        assert_eq!(render("[ctx](bold)").as_deref(), Some("\x1b[1mctx\x1b[0m"));
     }
 
     #[test]
