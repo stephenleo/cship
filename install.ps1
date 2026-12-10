@@ -131,50 +131,34 @@ if (-not (Get-Command starship -ErrorAction SilentlyContinue)) {
     }
 }
 
-# --- Write default cship.toml ---
+# --- Write default cship.toml (the `default` preset built into the binary) ---
+# A release older than `cship preset` lacks the subcommand, so fall back to
+# downloading the same file from main ($env:CSHIP_PRESET_URL overrides it).
 Write-Section "Config"
 if (-not (Test-Path $CONFIG_FILE)) {
-    New-Item -ItemType Directory -Force -Path $CONFIG_DIR | Out-Null
-    $tomlContent = @'
-# cship — Claude Code statusline
-# Full config reference: https://cship.dev
-[cship]
-lines = [
-  "$directory$git_branch$git_status$python$nodejs$rust",
-  "$cship.model $cship.cost $cship.context_bar $cship.usage_limits"
-]
-
-[cship.model]
-symbol = "🤖 "
-style  = "bold cyan"
-
-[cship.context_bar]
-width              = 10
-style              = "fg:#7dcfff"
-warn_threshold     = 40.0
-warn_style         = "fg:#e0af68"
-critical_threshold = 70.0
-critical_style     = "bold fg:#f7768e"
-
-[cship.cost]
-symbol             = "💰 "
-style              = "fg:#a9b1d6"
-warn_threshold     = 2.0
-warn_style         = "fg:#e0af68"
-critical_threshold = 5.0
-critical_style     = "bold fg:#f7768e"
-
-[cship.usage_limits]
-five_hour_format   = "⌛ 5h {pct}% ({reset})"
-seven_day_format   = "📅 7d {pct}% ({reset})"
-separator          = " "
-warn_threshold     = 60.0
-warn_style         = "fg:#e0af68"
-critical_threshold = 80.0
-critical_style     = "bold fg:#f7768e"
-'@
-    [System.IO.File]::WriteAllText($CONFIG_FILE, $tomlContent, (New-Object System.Text.UTF8Encoding $false))
-    Write-Ok "Created $(Format-Path $CONFIG_FILE)"
+    $created = $false
+    try {
+        & $BIN preset default -o $CONFIG_FILE | Out-Null
+        $created = ($LASTEXITCODE -eq 0)
+    } catch { }
+    if (-not $created -and -not (Test-Path $CONFIG_FILE)) {
+        $presetUrl = if ($env:CSHIP_PRESET_URL) { $env:CSHIP_PRESET_URL } else { "https://raw.githubusercontent.com/$REPO/main/presets/default.toml" }
+        $tmpConfig = "$CONFIG_FILE.cship-tmp"
+        try {
+            New-Item -ItemType Directory -Force -Path $CONFIG_DIR | Out-Null
+            Invoke-WebRequest -Uri $presetUrl -OutFile $tmpConfig -UseBasicParsing
+            if ((Get-Item $tmpConfig).Length -gt 0 -and -not (Test-Path $CONFIG_FILE)) {
+                Move-Item -LiteralPath $tmpConfig -Destination $CONFIG_FILE
+                $created = $true
+            }
+        } catch { }
+        Remove-Item -LiteralPath $tmpConfig -ErrorAction SilentlyContinue
+    }
+    if ($created) {
+        Write-Ok "Created $(Format-Path $CONFIG_FILE)"
+    } else {
+        Write-Warn "Could not write $(Format-Path $CONFIG_FILE). Create it later with: cship preset default -o `"$CONFIG_FILE`""
+    }
 } else {
     Write-Info "Kept existing $(Format-Path $CONFIG_FILE)"
 }

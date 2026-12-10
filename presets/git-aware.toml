@@ -1,0 +1,30 @@
+# cship preset: git-aware
+# Two rows: Starship directory and git status on top, Claude session below, coloured per model family.
+# The top row uses Starship modules, so Starship must be installed (https://starship.rs).
+# Showcase: https://cship.dev/showcase
+# Other presets: cship preset --list
+
+[cship]
+lines = [
+  "$directory $git_branch $git_status",
+  "$cship.model  $cship.cost  $cship.context_bar",
+]
+
+[cship.model]
+symbol       = "🤖 "
+haiku_style  = "bold green"
+sonnet_style = "bold cyan"
+opus_style   = "bold magenta"
+
+[cship.cost]
+warn_threshold     = 2.0
+warn_style         = "yellow"
+critical_threshold = 5.0
+critical_style     = "bold red"
+
+[cship.context_bar]
+width              = 10
+warn_threshold     = 40.0
+warn_style         = "yellow"
+critical_threshold = 70.0
+critical_style     = "bold red"

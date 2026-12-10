@@ -36,6 +36,36 @@ enum Commands {
         #[arg(long, value_name = "PATH")]
         codex_home: Option<PathBuf>,
     },
+    /// Print or write a built-in config (`cship preset --list` shows them).
+    ///
+    /// Example: cship preset tokyo-night -o ~/.config/cship.toml
+    Preset {
+        /// Preset to print or write.
+        #[arg(
+            value_parser = preset_names(),
+            required_unless_present = "list",
+            conflicts_with = "list"
+        )]
+        name: Option<String>,
+        /// List the presets with a one-line description each.
+        #[arg(short = 'l', long)]
+        list: bool,
+        /// Write the preset to this file instead of printing it.
+        #[arg(short = 'o', long, value_name = "PATH")]
+        output: Option<PathBuf>,
+        /// Replace an existing --output file (it is backed up first).
+        #[arg(long, requires = "output")]
+        force: bool,
+    },
+}
+
+/// The preset names, with their descriptions, as accepted values for `cship preset`.
+fn preset_names() -> clap::builder::PossibleValuesParser {
+    clap::builder::PossibleValuesParser::new(
+        cship::preset::PRESETS
+            .iter()
+            .map(|p| clap::builder::PossibleValue::new(p.name).help(p.description())),
+    )
 }
 
 fn main() {
@@ -76,6 +106,23 @@ fn main() {
         }
         Some(Commands::CodexSetup { codex_home }) => {
             let code = cship::codex::setup(codex_home.as_deref());
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
+        Some(Commands::Preset {
+            name,
+            list,
+            output,
+            force,
+        }) => {
+            if list {
+                println!("{}", cship::preset::list());
+                return;
+            }
+            // clap requires a name unless --list is given.
+            let name = name.unwrap_or_default();
+            let code = cship::preset::run(&name, output.as_deref(), force);
             if code != 0 {
                 std::process::exit(code);
             }
