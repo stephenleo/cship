@@ -1192,6 +1192,75 @@ fn test_usage_limits_stdin_renders_without_transcript_path() {
     );
 }
 
+// ── Issue #222: a window absent from stdin rate_limits renders nothing ─────
+
+#[test]
+fn test_usage_limits_per_window_tokens_hide_window_absent_from_stdin() {
+    let json =
+        std::fs::read_to_string("tests/fixtures/sample_input_rate_limits_seven_day_only.json")
+            .unwrap();
+    let output = cship()
+        .args([
+            "--config",
+            "tests/fixtures/usage_limits_session_weekly.toml",
+        ])
+        .write_stdin(json)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !stdout.contains("5h"),
+        "5h token must be hidden: {stdout:?}"
+    );
+    assert!(!stdout.contains("0%"), "no placeholder 0%: {stdout:?}");
+    assert!(!stdout.contains('?'), "no placeholder reset: {stdout:?}");
+    assert!(!stdout.contains('|'), "no stray separator: {stdout:?}");
+    assert!(!stdout.contains("  "), "no doubled spaces: {stdout:?}");
+    // The single leading space is the literal between the two tokens in
+    // `lines`; the hidden 5h token itself contributes nothing.
+    assert!(
+        stdout.starts_with(" 7d: 13% resets in "),
+        "only the 7d token must render: {stdout:?}"
+    );
+    assert_eq!(stdout.lines().count(), 1, "one line: {stdout:?}");
+}
+
+#[test]
+fn test_usage_limits_composite_omits_window_absent_from_stdin() {
+    let json =
+        std::fs::read_to_string("tests/fixtures/sample_input_rate_limits_seven_day_only.json")
+            .unwrap();
+    let output = cship()
+        .args([
+            "--config",
+            "tests/fixtures/usage_limits_composite_stdin_only.toml",
+        ])
+        .write_stdin(json)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        !stdout.contains("5h"),
+        "5h half must be omitted: {stdout:?}"
+    );
+    assert!(!stdout.contains("0%"), "no placeholder 0%: {stdout:?}");
+    assert!(!stdout.contains('?'), "no placeholder reset: {stdout:?}");
+    assert!(!stdout.contains('|'), "no stray separator: {stdout:?}");
+    assert!(!stdout.contains("  "), "no doubled spaces: {stdout:?}");
+    assert!(
+        stdout.starts_with("7d: 13% resets in "),
+        "only the 7d half must render: {stdout:?}"
+    );
+    assert_eq!(
+        stdout.trim_end(),
+        stdout.trim(),
+        "no leading space: {stdout:?}"
+    );
+    assert_eq!(stdout.lines().count(), 1, "one line: {stdout:?}");
+}
+
 // ── Story 7.6: Starship-compatible format field integration tests ──────────
 
 #[test]

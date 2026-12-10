@@ -1,0 +1,5 @@
+[cship]
+lines = ["$cship.usage_limits.session $cship.usage_limits.weekly"]
+
+[cship.usage_limits]
+stdin_only = true
