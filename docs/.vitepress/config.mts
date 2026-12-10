@@ -1,6 +1,10 @@
 import { defineConfig } from 'vitepress'
 
 const base = '/'
+const siteUrl = 'https://cship.dev'
+const ogTitle = 'CShip: a beautiful, fully customizable statusline for Claude Code'
+const ogDescription =
+  'Starship-style TOML config, Starship module passthrough, cost, context and usage-limit thresholds, in a native Rust binary. Works with Claude Code and the Codex CLI.'
 
 export default defineConfig({
   title: 'CShip',
@@ -9,11 +13,24 @@ export default defineConfig({
 
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }],
+    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:site_name', content: 'CShip' }],
+    ['meta', { property: 'og:url', content: `${siteUrl}/` }],
+    ['meta', { property: 'og:title', content: ogTitle }],
+    ['meta', { property: 'og:description', content: ogDescription }],
+    ['meta', { property: 'og:image', content: `${siteUrl}/og.png` }],
+    ['meta', { property: 'og:image:width', content: '1280' }],
+    ['meta', { property: 'og:image:height', content: '640' }],
+    ['meta', { property: 'og:image:alt', content: 'CShip statusline for Claude Code' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['meta', { name: 'twitter:title', content: ogTitle }],
+    ['meta', { name: 'twitter:description', content: ogDescription }],
+    ['meta', { name: 'twitter:image', content: `${siteUrl}/og.png` }],
   ],
 
   themeConfig: {
-    logo: '/logo.png',
-    siteTitle: '⚓ CShip',
+    logo: { src: '/logo.png', alt: 'CShip anchor logo' },
+    siteTitle: 'CShip',
 
     nav: [
       { text: 'Guide', link: '/' },

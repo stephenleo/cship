@@ -15,7 +15,7 @@ hero:
 features:
   - icon: 🎨
     title: Fully Customizable
-    details: Configure every module with Starship-compatible TOML. Colors, symbols, thresholds — your statusline, your rules.
+    details: Configure every module with Starship-compatible TOML. Colors, symbols and thresholds are all yours.
   - icon: ⚡
     title: Blazing Fast
     details: Written in Rust with a ≤10ms render budget.
@@ -35,6 +35,28 @@ It reads Claude Code's session JSON from stdin and renders styled text using a s
 
 If you've already invested in Starship customization, CShip slots right in: add `[cship.*]` sections to your existing `starship.toml` (or use a dedicated `~/.config/cship.toml`), reference native CShip modules alongside any Starship module, and get a unified statusline that speaks both languages.
 
+## Try it in 30 seconds {#try-it}
+
+```sh
+curl -fsSL https://cship.dev/install.sh | bash   # binary, starter config, Claude Code wiring
+cship explain                                    # preview every module against a sample session
+```
+
+Then open a new Claude Code session: the statusline is already live. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`. Details are under [Install](#install-curl).
+
+## Why CShip? {#why-cship}
+
+| | CShip | [ccstatusline](https://github.com/sirmalloc/ccstatusline) | [CCometixLine](https://github.com/Haleclipse/CCometixLine) | [claude-powerline](https://github.com/Owloops/claude-powerline) | [claude-hud](https://github.com/jarrodwatts/claude-hud) |
+|---|---|---|---|---|---|
+| Config format | TOML in Starship syntax (`cship.toml`, or `[cship]` sections in `starship.toml`) | JSON, edited in a TUI | TOML, edited in a TUI | JSON | JSON |
+| Runtime needed to render | None (native Rust binary) | Node.js or Bun | None (native Rust binary) | Node.js 18+ | Node.js 22.18+ |
+| Reuses Starship modules | Yes: any module (`$git_branch`, `$python`, ...) or the whole prompt | Not documented | Not documented | Not documented | Not documented |
+| Codex CLI status line | Yes ([experimental](/codex)) | Not documented | Not documented | Not documented | Not documented |
+| Usage limits | 5h and 7d windows, 7-day per-model breakdown, extra usage | 5h and weekly, weekly per-model, extra usage, forecasts | 5h and weekly, with pace | 5h and weekly, with pace | Subscriber rate limits with reset time |
+| Inspect what it renders | [`cship explain`](#debugging) | Live preview in its TUI | `ccline preview` | `CLAUDE_POWERLINE_DEBUG=1` | `/hud` replays the last render |
+
+Each of these projects does some things CShip does not; the table covers the points where CShip differs. Entries for other projects come from their READMEs as of December 2026, and "Not documented" means the README does not mention it. If an entry is out of date, please [open an issue](https://github.com/stephenleo/cship/issues).
+
 ## Install {#install-curl}
 
 ### macOS / Linux {#install-macos-linux}
@@ -45,14 +67,16 @@ curl -fsSL https://cship.dev/install.sh | bash
 
 Auto-detects your OS and architecture (macOS arm64/x86_64, Linux x86_64/aarch64), downloads the binary to `~/.local/bin/cship`, creates a starter config at `~/.config/cship.toml`, and wires cship into the coding agents it finds: the `statusLine` entry in `~/.claude/settings.json` for Claude Code, and the status line provider in `~/.codex/config.toml` for [Codex](https://cship.dev/codex) 0.171.0+. With both installed, it asks which to configure (both by default; every agent found when run non-interactively).
 
-Optional dependencies ([Starship](https://starship.rs) for passthrough modules, and `libsecret-tools` on Linux as a keyring fallback for usage limits) are handled as follows:
+::: details Optional dependencies (Starship, libsecret-tools)
+[Starship](https://starship.rs) powers passthrough modules, and `libsecret-tools` on Linux is a keyring fallback for usage limits. The installer handles them as follows:
 
-- **Interactive terminal** — the installer prompts you for each.
-- **`--yes` / `-y`** — auto-installs all optional deps without prompting:
+- **Interactive terminal:** the installer prompts you for each.
+- **`--yes` / `-y`:** auto-installs all optional deps without prompting:
   ```sh
   curl -fsSL https://cship.dev/install.sh | bash -s -- --yes
   ```
-- **Non-interactive** (Docker `RUN`, CI pipelines, no TTY) — optional deps are skipped automatically; the installer prints instructions for manual installation.
+- **Non-interactive** (Docker `RUN`, CI pipelines, no TTY): optional deps are skipped automatically; the installer prints instructions for manual installation.
+:::
 
 ### Windows {#install-windows}
 

@@ -1,0 +1,12 @@
+# Starship config for the demo's passthrough row (Catppuccin Mocha colours).
+[directory]
+style  = "bg:#fab387 fg:#11111b"
+format = "[](fg:#fab387)[ $path ]($style)"
+
+[git_branch]
+symbol = ""
+format = "[](fg:#fab387 bg:#f9e2af)[ $symbol $branch ](fg:#11111b bg:#f9e2af)"
+
+[rust]
+symbol = ""
+format = "[](fg:#f9e2af bg:#a6e3a1)[ $symbol( $version) ](fg:#11111b bg:#a6e3a1)[](fg:#a6e3a1)"
