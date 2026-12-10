@@ -638,20 +638,24 @@ fn load_from_path(path: &std::path::Path) -> anyhow::Result<CshipConfig> {
 fn load_cship_toml(path: &std::path::Path) -> anyhow::Result<CshipConfig> {
     let content = std::fs::read_to_string(path)
         .map_err(|e| anyhow::anyhow!("cannot read config file {}: {e}", path.display()))?;
-    let value: toml::Value = toml::from_str(&content)
-        .map_err(|e| anyhow::anyhow!("malformed TOML in {}: {e}", path.display()))?;
-    if value.get("cship").is_some() {
-        tracing::debug!("loading cship.toml with [cship] section via wrapper");
-        let wrapper: StarshipToml = toml::from_str(&content)
-            .map_err(|e| anyhow::anyhow!("malformed TOML in {}: {e}", path.display()))?;
-        tracing::debug!("loaded config from {} (via wrapper)", path.display());
-        return Ok(wrapper.cship.unwrap_or_default());
-    }
-    tracing::debug!("loading cship.toml in legacy wrapper-free format");
-    let config: CshipConfig = toml::from_str(&content)
+    let config = parse_cship_toml(&content)
         .map_err(|e| anyhow::anyhow!("malformed TOML in {}: {e}", path.display()))?;
     tracing::debug!("loaded config from {}", path.display());
     Ok(config)
+}
+
+/// Parse the text of a dedicated `cship.toml` file: a `[cship]` section, or the
+/// legacy wrapper-free format. Shared by [`load_cship_toml`] and the embedded
+/// presets (`cship preset`).
+pub fn parse_cship_toml(content: &str) -> Result<CshipConfig, toml::de::Error> {
+    let value: toml::Value = toml::from_str(content)?;
+    if value.get("cship").is_some() {
+        tracing::debug!("parsing cship.toml with [cship] section via wrapper");
+        let wrapper: StarshipToml = toml::from_str(content)?;
+        return Ok(wrapper.cship.unwrap_or_default());
+    }
+    tracing::debug!("parsing cship.toml in legacy wrapper-free format");
+    toml::from_str(content)
 }
 
 /// Load `CshipConfig` from an explicit `--config` override path.

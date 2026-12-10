@@ -21,6 +21,7 @@ pub mod format;
 pub mod modules;
 pub mod passthrough;
 pub mod platform;
+pub mod preset;
 pub mod renderer;
 pub mod terminal;
 pub mod uninstall;

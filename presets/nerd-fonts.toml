@@ -1,0 +1,52 @@
+# cship preset: nerd-fonts
+# Nerd Font icons with a 7-day per-model usage breakdown.
+# Needs a Nerd Font in your terminal (https://www.nerdfonts.com). The top row uses
+# Starship modules, so Starship must be installed (https://starship.rs).
+# Showcase: https://cship.dev/showcase
+# Other presets: cship preset --list
+
+[cship]
+lines = [
+  """
+  $directory\
+  $git_branch\
+  $git_status\
+  $python\
+  $nodejs\
+  $rust
+  """,
+  "$cship.model $cship.cost $cship.context_bar $cship.usage_limits",
+]
+
+[cship.model]
+symbol = " " # nf-fa-microchip
+style  = "bold fg:#7aa2f7"
+
+[cship.cost]
+symbol             = "💰 "
+style              = "fg:#a9b1d6"
+warn_threshold     = 2.0
+warn_style         = "fg:#e0af68"
+critical_threshold = 5.0
+critical_style     = "bold fg:#f7768e"
+
+[cship.context_bar]
+symbol             = " " # nf-fa-database
+format             = "[$symbol$value]($style)"
+width              = 10
+style              = "fg:#7dcfff"
+warn_threshold     = 40.0
+warn_style         = "fg:#e0af68"
+critical_threshold = 70.0
+critical_style     = "bold fg:#f7768e"
+
+[cship.usage_limits]
+five_hour_format   = "⌛ 5h {pct}%"
+seven_day_format   = "📅 7d {pct}%"
+sonnet_format      = "🎼 {pct}%"
+separator          = " "
+show_per_model     = true
+warn_threshold     = 70.0
+warn_style         = "fg:#e0af68"
+critical_threshold = 90.0
+critical_style     = "bold fg:#f7768e"

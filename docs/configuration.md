@@ -21,6 +21,35 @@ Add a `$schema` key to get autocomplete and validation for the `[cship]` section
 
 Run `cship config-schema` to print the same schema locally.
 
+## Presets
+
+cship ships complete configs you can start from. `default` is the starter config the installers write; the others are the configs on the [Showcase](/showcase) page.
+
+```sh
+cship preset --list                                # names and one-line descriptions
+cship preset tokyo-night                           # print a preset to the terminal
+cship preset tokyo-night -o ~/.config/cship.toml   # write it to a file
+```
+
+| Preset | Description |
+|--------|-------------|
+| `default` | Installer starter: Starship directory, git and runtimes on top; model, cost, context bar and usage limits below. |
+| `hero` | Starship prompt on top; model, effort, cost, context bar, usage limits and peak hours below. |
+| `minimal` | One row: model, cost and context bar with named-colour thresholds. |
+| `git-aware` | Two rows: Starship directory and git status on top, Claude session below, coloured per model family. |
+| `cost-guardian` | Cost in GBP, lines changed, usage limits and a peak-hours indicator, escalating as budgets fill. |
+| `material-hex` | Hex-only Material palette with a dotted context bar and usage limits. |
+| `tokyo-night` | Three rows in the Tokyo Night palette: Starship runtimes and git, model and agent, then budgets. |
+| `nerd-fonts` | Nerd Font icons with a 7-day per-model usage breakdown. |
+
+| Option | Description |
+|--------|-------------|
+| `-l`, `--list` | List the presets instead of printing one. |
+| `-o`, `--output <PATH>` | Write the preset to `PATH` instead of printing it. Missing parent directories are created. |
+| `--force` | With `--output`, replace an existing file. The old file is first copied to `<PATH>.cship-backup-<unix-timestamp>`. Without `--force`, an existing file is left unchanged and the command exits with status 1. |
+
+Presets that use Starship modules (`$directory`, `$git_branch`, `$starship_prompt` and so on) need [Starship](https://starship.rs) installed for those parts to render. `nerd-fonts` and `hero` use Nerd Font glyphs.
+
 ## Layout
 
 The `[cship]` section controls the overall layout:

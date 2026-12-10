@@ -51,7 +51,7 @@ Most documentation lives in `docs/`; `CONTRIBUTING.md` at the repo root mirrors 
 - **New module or config field** — add the config option to `docs/configuration.md`. If the module has non-obvious UX, add a `docs/faq.md` entry too.
 - **Removed module or config field** — delete or mark deprecated the corresponding entry in `docs/configuration.md`.
 - **Behaviour change** — update any affected section in `docs/configuration.md` or `docs/faq.md`.
-- **New showcase or example** — add the `cship.toml` config block to `docs/showcase.md` and place any screenshot or GIF in `docs/examples/`.
+- **New showcase or example** — add the `cship.toml` config block to `docs/showcase.md` and place any screenshot or GIF in `docs/examples/`. Each showcase config is also a built-in preset: add it as `presets/<name>.toml` (starting with `# cship preset: <name>` and a one-line `# <description>`), register it in `PRESETS` in `src/preset.rs`, show `cship preset <name> -o ~/.config/cship.toml` above its TOML in `docs/showcase.md`, and add it to the presets table in `docs/configuration.md`. A unit test checks that every `docs/showcase.md` block, and any config block still in `README.md`, matches its preset file.
 - **This guide** — `CONTRIBUTING.md` (repo root) and `docs/contributing.md` are kept in sync manually; if you edit either for any reason, update the other to match.
 
 ## Regenerating the demo GIF

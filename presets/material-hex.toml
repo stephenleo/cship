@@ -1,0 +1,39 @@
+# cship preset: material-hex
+# Hex-only Material palette with a dotted context bar and usage limits.
+# Showcase: https://cship.dev/showcase
+# Other presets: cship preset --list
+
+[cship]
+lines = [
+  "$cship.model $cship.cost",
+  "$cship.context_bar $cship.usage_limits",
+]
+
+[cship.model]
+style = "fg:#c3e88d"
+
+[cship.cost]
+style              = "fg:#82aaff"
+warn_threshold     = 2.0
+warn_style         = "fg:#ffcb6b"
+critical_threshold = 6.0
+critical_style     = "bold fg:#f07178"
+
+[cship.context_bar]
+width              = 10
+filled_char        = "●"
+empty_char         = "○"
+style              = "fg:#89ddff"
+warn_threshold     = 40.0
+warn_style         = "fg:#ffcb6b"
+critical_threshold = 70.0
+critical_style     = "bold fg:#f07178"
+
+[cship.usage_limits]
+five_hour_format   = "5h {pct}%"
+seven_day_format   = "7d {pct}%"
+separator          = " "
+warn_threshold     = 70.0
+warn_style         = "fg:#ffcb6b"
+critical_threshold = 90.0
+critical_style     = "bold fg:#f07178"

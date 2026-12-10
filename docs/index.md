@@ -65,7 +65,7 @@ Each of these projects does some things CShip does not; the table covers the poi
 curl -fsSL https://cship.dev/install.sh | bash
 ```
 
-Auto-detects your OS and architecture (macOS arm64/x86_64, Linux x86_64/aarch64), downloads the binary to `~/.local/bin/cship`, creates a starter config at `~/.config/cship.toml`, and wires cship into the coding agents it finds: the `statusLine` entry in `~/.claude/settings.json` for Claude Code, and the status line provider in `~/.codex/config.toml` for [Codex](https://cship.dev/codex) 0.171.0+. With both installed, it asks which to configure (both by default; every agent found when run non-interactively).
+Auto-detects your OS and architecture (macOS arm64/x86_64, Linux x86_64/aarch64), downloads the binary to `~/.local/bin/cship`, creates a starter config at `~/.config/cship.toml` (the `default` preset, unless the file already exists), and wires cship into the coding agents it finds: the `statusLine` entry in `~/.claude/settings.json` for Claude Code, and the status line provider in `~/.codex/config.toml` for [Codex](https://cship.dev/codex) 0.171.0+. With both installed, it asks which to configure (both by default; every agent found when run non-interactively).
 
 ::: details Optional dependencies (Starship, libsecret-tools)
 [Starship](https://starship.rs) powers passthrough modules, and `libsecret-tools` on Linux is a keyring fallback for usage limits. The installer handles them as follows:
@@ -173,6 +173,8 @@ critical_style     = "bold red"
 ```
 
 Open a Claude Code session — your statusline will show the model name, session cost (turning yellow at $2, red at $5), and a 10-character context bar (warming up at 40%, going critical at 70%).
+
+To start from one of the built-in configs instead, run `cship preset --list` and write one with `cship preset <name> -o ~/.config/cship.toml`.
 
 → [Full Configuration Reference](/configuration)
 → [Showcase — ready-to-use configs](/showcase)

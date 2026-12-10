@@ -1,6 +1,8 @@
 # Showcase
 
-Ready-to-use `cship.toml` configurations — from the recommended full-featured setup down to a minimal single-line bar. Each can be dropped into `~/.config/cship.toml`.
+Ready-to-use `cship.toml` configurations, from the recommended full-featured setup down to a minimal single-line bar.
+
+Each one is built into cship as a preset. Write it to your config with the `cship preset` command shown above its TOML, list them all with `cship preset --list`, or print one to the terminal with `cship preset <name>`. If the file already exists, `cship preset` leaves it alone unless you add `--force`, which first saves the old file as `cship.toml.cship-backup-<timestamp>`. The installer's starter config is the `default` preset.
 
 
 ---
@@ -10,6 +12,10 @@ Ready-to-use `cship.toml` configurations — from the recommended full-featured 
 My personal setup, end to end. Top row: `$starship_prompt` running Starship's [Catppuccin Powerline preset](https://starship.rs/presets/catppuccin-powerline). Bottom row: model, effort, cost, context bar, 7-day per-model usage, extra credits, peak-hours indicator — thresholds escalate cool → warn → critical as budgets fill.
 
 ![Hero cship statusline](./examples/01.png)
+
+```sh
+cship preset hero -o ~/.config/cship.toml
+```
 
 **`~/.config/cship.toml`**
 
@@ -65,145 +71,13 @@ symbol = "⏰ "
 style  = "fg:#e0af68"
 ```
 
-**`~/.config/starship.toml`** — Starship's [Catppuccin Powerline preset](https://starship.rs/presets/catppuccin-powerline):
+**`~/.config/starship.toml`**: Starship's [Catppuccin Powerline preset](https://starship.rs/presets/catppuccin-powerline), written in full by Starship's own preset command:
 
-```toml
-"$schema" = 'https://starship.rs/config-schema.json'
-
-format = """
-[](red)\
-$os\
-$username\
-[](bg:peach fg:red)\
-$directory\
-[](bg:yellow fg:peach)\
-$git_branch\
-$git_status\
-[](fg:yellow bg:green)\
-$c\
-$rust\
-$golang\
-$nodejs\
-$php\
-$java\
-$kotlin\
-$haskell\
-$python\
-[](fg:green bg:sapphire)\
-$conda\
-[](fg:sapphire bg:lavender)\
-$time\
-[ ](fg:lavender)\
-$cmd_duration\
-$line_break\
-$character"""
-
-palette = 'catppuccin_mocha'
-
-[os]
-disabled = false
-style = "bg:red fg:crust"
-format = "[$symbol ]($style)"
-
-[os.symbols]
-Macos = "󰀵"
-# (full OS symbol list trimmed for brevity — see the preset link above)
-
-[username]
-show_always = false
-style_user = "bg:red fg:crust"
-style_root = "bg:red fg:crust"
-format = '[ $user]($style)'
-
-[directory]
-style = "bg:peach fg:crust"
-format = "[ $path ]($style)"
-truncation_length = 3
-truncation_symbol = "…/"
-
-[directory.substitutions]
-"Documents" = "󰈙 "
-"Downloads" = " "
-"Music" = "󰝚 "
-"Pictures" = " "
-"Developer" = "󰲋 "
-
-[git_branch]
-symbol = ""
-style = "bg:yellow"
-format = '[[ $symbol $branch ](fg:crust bg:yellow)]($style)'
-
-[git_status]
-style = "bg:yellow"
-format = '[[($all_status$ahead_behind )](fg:crust bg:yellow)]($style)'
-
-[nodejs]
-symbol = ""
-style = "bg:green"
-format = '[[ $symbol( $version) ](fg:crust bg:green)]($style)'
-
-[rust]
-symbol = ""
-style = "bg:green"
-format = '[[ $symbol( $version) ](fg:crust bg:green)]($style)'
-
-[golang]
-symbol = ""
-style = "bg:green"
-format = '[[ $symbol( $version) ](fg:crust bg:green)]($style)'
-
-[python]
-symbol = ""
-style = "bg:green"
-format = '[[ $symbol( $version)(\(#$virtualenv\)) ](fg:crust bg:green)]($style)'
-
-[conda]
-symbol = "  "
-style = "fg:crust bg:sapphire"
-format = '[$symbol$environment ]($style)'
-ignore_base = false
-
-[time]
-disabled = false
-time_format = "%R"
-style = "bg:lavender"
-format = '[[  $time ](fg:crust bg:lavender)]($style)'
-
-[line_break]
-disabled = true
-
-[character]
-success_symbol = '[❯](bold fg:green)'
-error_symbol = '[❯](bold fg:red)'
-vimcmd_symbol = '[❮](bold fg:green)'
-
-[cmd_duration]
-show_milliseconds = true
-format = "⏳ $duration "
-style = "bg:lavender"
-show_notifications = true
-min_time_to_notify = 45000
-
-# Catppuccin Mocha palette — full palette + frappe/latte/macchiato variants
-# omitted for brevity. Grab them from the preset link above.
-[palettes.catppuccin_mocha]
-rosewater = "#f5e0dc"
-flamingo  = "#f2cdcd"
-pink      = "#f5c2e7"
-mauve     = "#cba6f7"
-red       = "#f38ba8"
-maroon    = "#eba0ac"
-peach     = "#fab387"
-yellow    = "#f9e2af"
-green     = "#a6e3a1"
-teal      = "#94e2d5"
-sky       = "#89dceb"
-sapphire  = "#74c7ec"
-blue      = "#89b4fa"
-lavender  = "#b4befe"
-text      = "#cdd6f4"
-crust     = "#11111b"
+```sh
+starship preset catppuccin-powerline -o ~/.config/starship.toml
 ```
+
+The screenshot adds two tweaks to that preset: `show_always = false` under `[username]`, and `format = "⏳ $duration "` under `[cmd_duration]`.
 
 ---
 
@@ -212,6 +86,10 @@ crust     = "#11111b"
 One clean row. Model, cost with colour thresholds, context bar.
 
 ![Minimal cship statusline](./examples/03.gif)
+
+```sh
+cship preset minimal -o ~/.config/cship.toml
+```
 
 ```toml
 [cship]
@@ -241,6 +119,10 @@ Two rows: Starship git status on top, Claude session below.
 Starship passthrough (`$directory`, `$git_branch`, `$git_status`) requires [Starship](https://starship.rs) to be installed. Each Claude family gets its own colour via `haiku_style` / `sonnet_style` / `opus_style` so you can tell which model you're talking to at a glance.
 
 ![Git-aware cship statusline](./examples/04.png)
+
+```sh
+cship preset git-aware -o ~/.config/cship.toml
+```
 
 ```toml
 [cship]
@@ -276,6 +158,10 @@ critical_style     = "bold red"
 Shows cost, lines changed, rolling API usage limits, and a peak-time indicator. Colour escalates as budgets fill. Displays the cost in GBP via `currency_symbol` + `conversion_rate` — thresholds are evaluated against the converted display value, so restate them in your display currency.
 
 ![Cost guardian cship statusline](./examples/05.png)
+
+```sh
+cship preset cost-guardian -o ~/.config/cship.toml
+```
 
 ```toml
 [cship]
@@ -324,6 +210,10 @@ Every style value is a `fg:#rrggbb` hex colour — no named colours anywhere. Am
 
 ![Material Hex cship statusline](./examples/06.png)
 
+```sh
+cship preset material-hex -o ~/.config/cship.toml
+```
+
 ```toml
 [cship]
 lines = [
@@ -368,6 +258,10 @@ critical_style     = "bold fg:#f07178"
 Three-row layout for polyglot developers. Starship handles language runtimes and git; cship handles session data. Styled with the [Tokyo Night](https://github.com/folke/tokyonight.nvim) colour palette.
 
 ![Tokyo Night cship statusline](./examples/07.png)
+
+```sh
+cship preset tokyo-night -o ~/.config/cship.toml
+```
 
 ```toml
 [cship]
@@ -425,6 +319,10 @@ critical_style     = "bold fg:#f7768e"
 Requires a [Nerd Font](https://www.nerdfonts.com) in your terminal. Icons are embedded as `symbol` values on each module and as literal characters in the format string for Starship passthrough rows. Enables `show_per_model = true` to append the 7-day per-model breakdown to `$cship.usage_limits`, with a custom `sonnet_format` row.
 
 ![Nerd Fonts cship statusline](./examples/08.png)
+
+```sh
+cship preset nerd-fonts -o ~/.config/cship.toml
+```
 
 ```toml
 [cship]

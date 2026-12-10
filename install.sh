@@ -125,54 +125,35 @@ if ! command -v starship >/dev/null 2>&1; then
   fi
 fi
 
-# ── 6. cship.toml — create minimal config (idempotent) ───────────────────────
+# ── 6. cship.toml: write the starter config (idempotent) ──────────────────────
+# The starter config is the `default` preset built into the binary. A release
+# older than `cship preset` lacks the subcommand, so fall back to downloading
+# the same file from main (CSHIP_PRESET_URL overrides it, for testing).
 CSHIP_CONFIG="$ROOT/.config/cship.toml"
-mkdir -p "$(dirname "$CSHIP_CONFIG")"
+PRESET_URL="${CSHIP_PRESET_URL:-https://raw.githubusercontent.com/stephenleo/cship/main/presets/default.toml}"
 
-CSHIP_BLOCK='# cship — Claude Code statusline
-# Full config reference: https://cship.dev
-[cship]
-lines = [
-  "$directory$git_branch$git_status$python$nodejs$rust",
-  "$cship.model $cship.cost $cship.context_bar $cship.usage_limits"
-]
-
-[cship.model]
-symbol = "🤖 "
-style  = "bold cyan"
-
-[cship.context_bar]
-width              = 10
-style              = "fg:#7dcfff"
-warn_threshold     = 40.0
-warn_style         = "fg:#e0af68"
-critical_threshold = 70.0
-critical_style     = "bold fg:#f7768e"
-
-[cship.cost]
-symbol             = "💰 "
-style              = "fg:#a9b1d6"
-warn_threshold     = 2.0
-warn_style         = "fg:#e0af68"
-critical_threshold = 5.0
-critical_style     = "bold fg:#f7768e"
-
-[cship.usage_limits]
-five_hour_format   = "⌛ 5h {pct}% ({reset})"
-seven_day_format   = "📅 7d {pct}% ({reset})"
-separator          = " "
-warn_threshold     = 60.0
-warn_style         = "fg:#e0af68"
-critical_threshold = 80.0
-critical_style     = "bold fg:#f7768e"
-'
+# download_preset: fetch the default preset to $CSHIP_CONFIG, never replacing
+# an existing file. Returns non-zero on any failure.
+download_preset() {
+  local tmp="$CSHIP_CONFIG.cship-tmp"
+  mkdir -p "$(dirname "$CSHIP_CONFIG")" || return 1
+  if curl -fsSL "$PRESET_URL" -o "$tmp" 2>/dev/null && [ -s "$tmp" ] && [ ! -e "$CSHIP_CONFIG" ]; then
+    mv "$tmp" "$CSHIP_CONFIG"
+  else
+    rm -f "$tmp"
+    return 1
+  fi
+}
 
 section "Config"
 if [ -f "$CSHIP_CONFIG" ]; then
   info "Kept existing $(tilde "$CSHIP_CONFIG")"
-else
-  printf '%s' "$CSHIP_BLOCK" > "$CSHIP_CONFIG"
+elif "$INSTALL_DIR/cship" preset default -o "$CSHIP_CONFIG" >/dev/null 2>&1; then
   ok "Created $(tilde "$CSHIP_CONFIG")"
+elif download_preset; then
+  ok "Created $(tilde "$CSHIP_CONFIG")"
+else
+  warn "Could not write $(tilde "$CSHIP_CONFIG"). Create it later with: cship preset default -o ~/.config/cship.toml"
 fi
 
 # ── 7. Detect coding agents and choose which to configure ────────────────────
