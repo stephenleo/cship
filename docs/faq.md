@@ -127,6 +127,11 @@ render nothing. Sessions without these variables, or with them set to `0`,
 `false` or empty, are unaffected, so one config works for both kinds of
 project.
 
+`$cship.account` follows the same rule: in these sessions it doesn't read the
+OAuth credential and renders nothing, instead of showing the subscription
+account you happen to be logged in with. `cship explain` reports the provider as
+the reason for both modules.
+
 ---
 
 ## Why does `$cship.effort` show nothing?

@@ -368,6 +368,14 @@ fn error_hint_for(
                     "Check the CSHIP_ACCOUNT value passed by your launcher; it must be compact JSON matching the account profile shape (e.g. organization_name, account_display_name).".into(),
                 );
             }
+            // The render path skips the OAuth lookup for a third-party provider
+            // session, so credential state can't be the cause.
+            if let Some(provider) = crate::modules::usage_limits::third_party_provider() {
+                return (
+                    format!("account returned no data: this session uses {provider}, so the OAuth account lookup is skipped"),
+                    "The logged-in Claude subscription does not apply to third-party API providers. Unset CLAUDE_CODE_USE_BEDROCK / CLAUDE_CODE_USE_VERTEX / CLAUDE_CODE_USE_FOUNDRY to show your Claude account instead.".into(),
+                );
+            }
             // The account module renders nothing when the OAuth credential is
             // missing/malformed, or when it is present but the profile fetch
             // failed (and no fingerprint-matching stale cache is available).

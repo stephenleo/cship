@@ -1354,6 +1354,14 @@ fn provider_session_json(dir: &std::path::Path, with_rate_limits: bool) -> Strin
 /// Runs cship with every provider var removed, then `vars` set. Setting env on
 /// the child process keeps this race-free across parallel tests.
 fn run_with_provider_env(vars: &[(&str, &str)], stdin: String) -> (String, String) {
+    run_with_provider_env_config("tests/fixtures/usage_limits_provider.toml", vars, stdin)
+}
+
+fn run_with_provider_env_config(
+    config: &str,
+    vars: &[(&str, &str)],
+    stdin: String,
+) -> (String, String) {
     let mut cmd = cship();
     for var in PROVIDER_VARS {
         cmd.env_remove(var);
@@ -1362,7 +1370,7 @@ fn run_with_provider_env(vars: &[(&str, &str)], stdin: String) -> (String, Strin
         cmd.env(k, v);
     }
     let out = cmd
-        .args(["--config", "tests/fixtures/usage_limits_provider.toml"])
+        .args(["--config", config])
         .env("RUST_LOG", "cship=debug")
         .write_stdin(stdin)
         .output()
@@ -1422,6 +1430,74 @@ fn test_usage_limits_without_provider_does_not_skip_oauth() {
         // Whether the (isolated, absent) credential lookup then fails or a
         // host keychain answers varies by machine; the skip must not happen.
         assert!(!stderr.contains(OAUTH_SKIP_LOG), "{vars:?}: {stderr}");
+    }
+}
+
+// ── #234: third-party API provider hides the OAuth account ─────────────────
+
+const ACCOUNT_SKIP_LOG: &str = "skipping OAuth account lookup";
+const ACCOUNT_CONFIG: &str = "tests/fixtures/account_provider.toml";
+
+#[test]
+fn test_account_provider_session_skips_oauth_and_renders_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    for (var, name) in [
+        ("CLAUDE_CODE_USE_BEDROCK", "Amazon Bedrock"),
+        ("CLAUDE_CODE_USE_VERTEX", "Google Vertex AI"),
+        ("CLAUDE_CODE_USE_FOUNDRY", "Microsoft Foundry"),
+    ] {
+        let (stdout, stderr) = run_with_provider_env_config(
+            ACCOUNT_CONFIG,
+            &[(var, "1")],
+            provider_session_json(dir.path(), false),
+        );
+        assert_eq!(stdout, "Test\n", "{var}: {stdout:?}");
+        assert!(
+            stderr.contains(&format!("session uses {name}; {ACCOUNT_SKIP_LOG}")),
+            "{var}: {stderr}"
+        );
+        assert!(
+            !stderr.contains("credential retrieval failed"),
+            "{var}: credential must not be read: {stderr}"
+        );
+    }
+}
+
+#[test]
+fn test_account_launcher_env_still_renders_with_provider() {
+    let dir = tempfile::tempdir().unwrap();
+    let (stdout, stderr) = run_with_provider_env_config(
+        ACCOUNT_CONFIG,
+        &[
+            ("CLAUDE_CODE_USE_BEDROCK", "1"),
+            (
+                "CSHIP_ACCOUNT",
+                r#"{"organization_name":"Launcher Org","account_display_name":"Dev"}"#,
+            ),
+        ],
+        provider_session_json(dir.path(), false),
+    );
+    assert!(stdout.contains("Launcher Org"), "{stdout:?}");
+    assert!(!stderr.contains(ACCOUNT_SKIP_LOG), "{stderr}");
+}
+
+#[test]
+fn test_account_without_provider_does_not_skip_oauth() {
+    let dir = tempfile::tempdir().unwrap();
+    for vars in [
+        &[][..],
+        &[("CLAUDE_CODE_USE_BEDROCK", "0")][..],
+        &[("CLAUDE_CODE_USE_VERTEX", "")][..],
+        &[("CLAUDE_CODE_USE_FOUNDRY", "false")][..],
+    ] {
+        // Whether the (isolated, absent) credential lookup then fails or a
+        // host keychain answers varies by machine; only the skip is asserted.
+        let (_stdout, stderr) = run_with_provider_env_config(
+            ACCOUNT_CONFIG,
+            vars,
+            provider_session_json(dir.path(), false),
+        );
+        assert!(!stderr.contains(ACCOUNT_SKIP_LOG), "{vars:?}: {stderr}");
     }
 }
 
