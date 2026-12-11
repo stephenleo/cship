@@ -626,6 +626,8 @@ Displays which Anthropic account the active Claude Code session is signed in to 
 
 This lets a multi-account launcher supply the account for a session whose token the module can't use: Claude Code strips `CLAUDE_CODE_OAUTH_TOKEN` from the status subprocess, so a launcher that injects a per-session token would otherwise be reported as the last interactive login. The launcher resolves the account at launch (where it holds the token) and passes the non-secret result here — a tool-agnostic contract; a token is never placed in the variable.
 
+**Third-party API providers:** The module renders nothing when the session uses Amazon Bedrock, Google Vertex AI or Microsoft Foundry (`CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX` or `CLAUDE_CODE_USE_FOUNDRY` set to `1`, `true`, `yes` or `on`), because the logged-in subscription's account isn't the one that session bills to. The OAuth credential is not read. A `CSHIP_ACCOUNT` value from a launcher is still rendered. See the [FAQ](/faq#usage-limits-third-party-provider).
+
 Because field values render verbatim, a launcher can also embed ANSI color in them (a different color per profile, or per plan tier) when one fixed `style` isn't enough.
 
 ```

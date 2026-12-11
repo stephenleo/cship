@@ -8,7 +8,8 @@
 //! 1. Check `disabled` flag → silent `None`
 //! 2. Resolve the account profile via [`resolve_profile`] — preferring a
 //!    launcher-provided account from the `CSHIP_ACCOUNT` env var, else the
-//!    keychain token → OAuth `/api/oauth/profile` fetch (fingerprint-gated and cached)
+//!    keychain token → OAuth `/api/oauth/profile` fetch (fingerprint-gated and cached).
+//!    Skipped under Codex and in Bedrock/Vertex/Foundry sessions.
 //! 3. Format output (default or user-defined format string)
 //! 4. Apply style
 //!
@@ -101,6 +102,13 @@ fn resolve_profile(ctx: &Context, account_cfg: Option<&AccountConfig>) -> Option
     // wrong account, so only the env-var contract above applies there.
     if !ctx.host.has_claude_credentials() {
         tracing::debug!("cship.account: OAuth lookup skipped under Codex");
+        return None;
+    }
+
+    // The logged-in subscription is not what a Bedrock/Vertex/Foundry session
+    // bills against, so showing its account would mislead. A normal state.
+    if let Some(provider) = super::usage_limits::third_party_provider() {
+        tracing::debug!("cship.account: session uses {provider}; skipping OAuth account lookup");
         return None;
     }
 

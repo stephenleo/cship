@@ -1,0 +1,3 @@
+# Model plus the account module, for the third-party provider tests.
+[cship]
+lines = ["$cship.model$cship.account"]
