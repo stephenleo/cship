@@ -413,6 +413,18 @@ pub struct UsageLimitsConfig {
     /// Placeholders: {pct}, {reset}, {remaining}, {pace}
     /// Default: "oauth {pct}%"
     pub oauth_apps_format: Option<String>,
+    /// Format string for the Fable weekly limit (`$cship.usage_limits.fable`).
+    /// Shown when the usage API's `limits` list has a Fable-scoped weekly entry.
+    /// Placeholders: {pct}, {reset}, {reset_at}, {remaining}, {pace}
+    /// Default: "fable {pct}%"
+    pub fable_format: Option<String>,
+    /// Format strings for model-scoped weekly limits, keyed by the model's key:
+    /// its display name lowercased, with spaces as `_` (e.g. `fable`, `opus_5`).
+    /// Used by `$cship.usage_limits.model.<key>` and by the per-model breakdown.
+    /// `fable_format`, when set, takes precedence for `fable`.
+    /// Placeholders: {pct}, {reset}, {reset_at}, {remaining}, {pace}
+    /// Default for each: "<key> {pct}%"
+    pub model_formats: Option<std::collections::HashMap<String, String>>,
     /// Width (in characters) of the `{bar}` placeholder available in
     /// `five_hour_format` / `seven_day_format` and the per-period tokens
     /// (`$cship.usage_limits.session`/`.weekly`, a.k.a. `.five_hour`/`.seven_day`).

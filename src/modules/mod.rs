@@ -54,6 +54,7 @@ pub const ALL_NATIVE_MODULES: &[&str] = &[
     "cship.usage_limits.per_model",
     "cship.usage_limits.opus",
     "cship.usage_limits.sonnet",
+    "cship.usage_limits.fable",
     "cship.usage_limits.cowork",
     "cship.usage_limits.oauth_apps",
     "cship.usage_limits.extra_usage",
@@ -138,6 +139,13 @@ pub fn render_module(
         "cship.usage_limits.per_model" => usage_limits::render_per_model(ctx, cfg),
         "cship.usage_limits.opus" => usage_limits::render_opus(ctx, cfg),
         "cship.usage_limits.sonnet" => usage_limits::render_sonnet(ctx, cfg),
+        "cship.usage_limits.fable" => usage_limits::render_fable(ctx, cfg),
+        // Generic model-scoped weekly limit, keyed like `UsageLimitsData::model_weekly_limits`.
+        // Not in ALL_NATIVE_MODULES: the key set comes from the API, not from cship.
+        model if model.starts_with("cship.usage_limits.model.") => {
+            let key = &model["cship.usage_limits.model.".len()..];
+            usage_limits::render_scoped_model(ctx, cfg, &key.to_lowercase())
+        }
         "cship.usage_limits.cowork" => usage_limits::render_cowork(ctx, cfg),
         "cship.usage_limits.oauth_apps" => usage_limits::render_oauth_apps(ctx, cfg),
         "cship.usage_limits.extra_usage" => usage_limits::render_extra_usage(ctx, cfg),

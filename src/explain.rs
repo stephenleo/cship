@@ -220,6 +220,7 @@ fn usage_limits_hint_from_cache(
             "usage_limits.per_model"
                 | "usage_limits.opus"
                 | "usage_limits.sonnet"
+                | "usage_limits.fable"
                 | "usage_limits.cowork"
                 | "usage_limits.oauth_apps"
         );
@@ -239,6 +240,10 @@ fn usage_limits_hint_from_cache(
         Some(d) if d.seven_day().is_none() && is_seven_day_subtoken => (
             "this account has no 7-day usage window".into(),
             "Nothing is wrong: the usage API reports no 7-day limit for this account. Use `$cship.usage_limits.session` or `$cship.usage_limits` instead.".into(),
+        ),
+        Some(d) if top == "usage_limits.fable" && !d.model_weekly_limits.contains_key("fable") => (
+            "this account has no weekly Fable limit".into(),
+            "Nothing is wrong: the usage API lists no Fable-scoped weekly limit for this account, so the token stays hidden until one appears.".into(),
         ),
         _ => (
             "usage_limits returned no data — credential present but API fetch failed".into(),
@@ -768,6 +773,7 @@ mod tests {
         for name in [
             "usage_limits.opus",
             "usage_limits.sonnet",
+            "usage_limits.fable",
             "usage_limits.cowork",
             "usage_limits.oauth_apps",
             "usage_limits.per_model",
@@ -859,6 +865,7 @@ mod tests {
             "usage_limits.per_model",
             "usage_limits.opus",
             "usage_limits.sonnet",
+            "usage_limits.fable",
             "usage_limits.cowork",
             "usage_limits.oauth_apps",
             "usage_limits.five_hour",
@@ -876,6 +883,26 @@ mod tests {
                 "{top}: unexpected hint: {hint}"
             );
         }
+    }
+
+    #[test]
+    fn test_fable_hint_when_account_has_no_fable_limit() {
+        let mut data = crate::usage_limits::UsageLimitsData {
+            seven_day_pct: 20.0,
+            ..Default::default()
+        };
+        let (msg, hint) = usage_limits_hint_from_cache("usage_limits.fable", Some(&data));
+        assert!(msg.contains("no weekly Fable limit"), "{msg}");
+        assert!(!hint.contains("Re-authenticate"), "{hint}");
+        data.model_weekly_limits.insert(
+            "fable".into(),
+            crate::usage_limits::ModelWeeklyLimit {
+                pct: 18.4,
+                resets_at: None,
+            },
+        );
+        let (msg, _) = usage_limits_hint_from_cache("usage_limits.fable", Some(&data));
+        assert!(msg.contains("API fetch failed"), "{msg}");
     }
 
     #[test]

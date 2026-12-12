@@ -1501,6 +1501,106 @@ fn test_account_without_provider_does_not_skip_oauth() {
     }
 }
 
+// ── #235: model-scoped weekly limits (`$cship.usage_limits.fable`) ─────────
+
+/// Seeds the shared usage state file in `config_dir` the way a successful
+/// usage API fetch would leave it: opus from `seven_day_opus`, Fable from the
+/// `limits` list. No credential exists under the isolated config dir, so the
+/// binary shows this recent snapshot without fetching (the unreadable-credential
+/// grace path).
+fn seed_usage_state_with_fable(config_dir: &std::path::Path) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let cache = config_dir.join("cship").join("cache");
+    std::fs::create_dir_all(&cache).unwrap();
+    let state = serde_json::json!({
+        "schema_version": 3,
+        "token_fingerprint": null,
+        "usage": {
+            "five_hour_pct": 10.0,
+            "seven_day_pct": 20.0,
+            "five_hour_resets_at": "",
+            "seven_day_resets_at": "",
+            "seven_day_opus_pct": 12.0,
+            "model_weekly_limits": {
+                "fable": {"pct": 18.4, "resets_at": "2099-12-17T21:59:59.989268+00:00"}
+            }
+        },
+        "next_allowed_at_epoch": now + 3600,
+        "rate_limit_until_epoch": 0,
+        "consecutive_errors": 0,
+        "failed_token_fingerprint": null,
+        "usage_fetched_at_epoch": now
+    });
+    std::fs::write(
+        cache.join("usage-limits-state-v3.json"),
+        serde_json::to_string(&state).unwrap(),
+    )
+    .unwrap();
+}
+
+/// Renders `config` against a seeded state file; returns (stdout, stderr).
+fn render_with_seeded_fable_state(config: &str, extra_env: &[(&str, &str)]) -> (String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    seed_usage_state_with_fable(dir.path());
+    let mut cmd = cship();
+    cmd.env("CLAUDE_CONFIG_DIR", dir.path())
+        .env("CLAUDE_HOME", dir.path())
+        .env("RUST_LOG", "cship=debug");
+    for var in PROVIDER_VARS {
+        cmd.env_remove(var);
+    }
+    for (k, v) in extra_env {
+        cmd.env(k, v);
+    }
+    let out = cmd
+        .args(["--config", config])
+        .write_stdin(provider_session_json(dir.path(), false))
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn test_usage_limits_fable_token_renders_from_usage_state() {
+    let (stdout, stderr) =
+        render_with_seeded_fable_state("tests/fixtures/usage_limits_fable.toml", &[]);
+    // A machine with a credential outside the isolated dir (macOS Keychain,
+    // Linux `secret-tool`) treats the seeded snapshot as another token's.
+    if !stderr.contains("credential retrieval failed") {
+        eprintln!("skipping: a host credential was found outside the isolated dir");
+        return;
+    }
+    println!("rendered: {stdout:?}");
+    assert_eq!(stdout, "opus 12% fable 18%\n");
+}
+
+#[test]
+fn test_usage_limits_fable_token_hidden_when_oauth_path_skipped() {
+    // With the OAuth path skipped no API data is used, so both API-only tokens
+    // hide; only the literal space between them is left.
+    for (config, env) in [
+        ("tests/fixtures/usage_limits_fable_stdin_only.toml", &[][..]),
+        (
+            "tests/fixtures/usage_limits_fable.toml",
+            &[("CLAUDE_CODE_USE_BEDROCK", "1")][..],
+        ),
+    ] {
+        let (stdout, stderr) = render_with_seeded_fable_state(config, env);
+        assert_eq!(stdout, " \n", "{config} {env:?}: {stdout:?}");
+        assert!(
+            stderr.contains(OAUTH_SKIP_LOG),
+            "{config} {env:?}: {stderr}"
+        );
+    }
+}
+
 // ── Story 7.6: Starship-compatible format field integration tests ──────────
 
 #[test]

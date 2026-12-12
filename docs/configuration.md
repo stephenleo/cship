@@ -457,9 +457,11 @@ Displays 5-hour and 7-day API utilization percentages with time-to-reset.
 | Token | Renders |
 |-------|---------|
 | `$cship.usage_limits` | 5h + 7d window summary. Per-model and extra-usage sections are appended only when `show_per_model = true` (opt-in for backwards compatibility) |
-| `$cship.usage_limits.per_model` | Only the per-model 7-day breakdown (opus/sonnet/cowork/oauth) |
+| `$cship.usage_limits.per_model` | Only the per-model 7-day breakdown (opus/sonnet/cowork/oauth, then each model-scoped weekly limit such as fable) |
 | `$cship.usage_limits.opus` | 7-day Opus utilization only |
 | `$cship.usage_limits.sonnet` | 7-day Sonnet utilization only |
+| `$cship.usage_limits.fable` | Fable weekly limit utilization only (shorthand for `$cship.usage_limits.model.fable`) |
+| `$cship.usage_limits.model.<key>` | One model-scoped weekly limit by key (see below) |
 | `$cship.usage_limits.cowork` | 7-day Cowork utilization only |
 | `$cship.usage_limits.oauth_apps` | 7-day OAuth-apps utilization only |
 | `$cship.usage_limits.extra_usage` | Extra-credits display (only when the account has extra usage enabled) |
@@ -467,6 +469,8 @@ Displays 5-hour and 7-day API utilization percentages with time-to-reset.
 | `$cship.usage_limits.weekly` (alias `.seven_day`) | Only the 7d window, colored by *its own* utilization |
 
 Claude Code sends no `rate_limits.five_hour` for an account without a 5-hour limit, and the usage API returns `five_hour: null`. In that case `$cship.usage_limits` leaves out the 5h part and `$cship.usage_limits.session` renders nothing. If only the session JSON omits it while the usage API does report a 5-hour window, cship shows the API's values. A missing 7-day window is handled the same way: its part is left out and `$cship.usage_limits.weekly` renders nothing. A window that is reported at 0% still renders.
+
+Some models have their own weekly limit on top of the 7-day total. The usage API lists these in its `limits` list as `weekly_scoped` entries with a model scope, which cship reads for every model, keyed by the model's display name in lowercase with spaces as `_` (`Fable` → `fable`, `Opus 5` → `opus_5`). `$cship.usage_limits.fable` shows the Fable entry; `$cship.usage_limits.model.<key>` shows any other one, so a new model's limit can be shown without a cship release. Each renders nothing when the account has no such limit, and, like the other per-model tokens, nothing under `stdin_only`, under Codex, or in a third-party-provider session, since this value comes only from the usage API. These tokens use the same threshold styling as `$cship.usage_limits.opus`.
 
 The sub-tokens let you place sections independently in your `lines` layout — e.g., keep the 5h/7d pair on one row and push per-model onto a second row.
 
@@ -500,8 +504,10 @@ critical_style     = "bold red"
 | `sonnet_format` | `string` | `"sonnet {pct}%"` | Format for the 7-day Sonnet section |
 | `cowork_format` | `string` | `"cowork {pct}%"` | Format for the 7-day Cowork section |
 | `oauth_apps_format` | `string` | `"oauth {pct}%"` | Format for the 7-day OAuth-apps section |
+| `fable_format` | `string` | `"fable {pct}%"` | Format for the Fable weekly limit (`$cship.usage_limits.fable` and the per-model breakdown). Takes precedence over `model_formats.fable` |
+| `model_formats` | `table` | — | Map of model key → format for model-scoped weekly limits (`$cship.usage_limits.model.<key>` and the per-model breakdown), e.g. `model_formats = { opus_5 = "O5 {pct}%" }`. A key with no entry uses `"<key> {pct}%"` |
 | `extra_usage_format` | `string` | `"{active} extra: {pct}% (${used}/${limit})"` | Format for the extra-usage section |
-| `show_per_model` | `bool` | `false` | When `true`, `$cship.usage_limits` appends the per-model breakdown (opus, sonnet, cowork, oauth) to the default `5h \| 7d` output. The extra-usage section always renders when enabled, regardless of this flag. Default is `false` so existing status bars retain their pre-1.5 shape. |
+| `show_per_model` | `bool` | `false` | When `true`, `$cship.usage_limits` appends the per-model breakdown (opus, sonnet, cowork, oauth, then model-scoped weekly limits such as fable) to the default `5h \| 7d` output. The extra-usage section always renders when enabled, regardless of this flag. Default is `false` so existing status bars retain their pre-1.5 shape. |
 | `separator` | `string` | `" \| "` | String placed between sections |
 | `bar_width` | `integer` | `10` | Width (chars) of the `{bar}` placeholder |
 | `bar_filled_char` | `string` | `"█"` | Filled character for `{bar}` |
@@ -542,6 +548,7 @@ five_hour_format   = "5h {pct}% resets at {reset_at} ({reset})"
 seven_day_format   = "7d {pct}% resets at {reset_at} ({reset})"
 opus_format        = "opus {pct}%"
 sonnet_format      = "sonnet {pct}%"
+fable_format       = "fable {pct}% resets in {reset}"
 extra_usage_format = "{active} extra {pct}% (${used}/${limit})"
 separator          = " | "
 warn_threshold     = 70.0
