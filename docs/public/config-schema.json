@@ -168,6 +168,17 @@
             }
           ]
         },
+        "compactions": {
+          "description": "Configuration for the `[cship.compactions]` section.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CompactionsConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "fill": {
           "description": "Configuration for the `$fill` layout token (`[cship.fill]`).",
           "anyOf": [
@@ -1237,6 +1248,94 @@
           "additionalProperties": {
             "type": "string"
           }
+        }
+      }
+    },
+    "CompactionsConfig": {
+      "description": "Configuration for `[cship.compactions]`: number of context compactions in the\ncurrent session, counted from the transcript JSONL at `transcript_path`.\n\n## Format placeholders\n- `{total}`: all compactions (unique `compact_boundary` entries)\n- `{auto}`: compactions Claude Code triggered automatically\n- `{manual}`: compactions started with `/compact`\n\nA `format` with neither `$` variables nor `[...](style)` spans is prefixed with\n`symbol` and styled as a whole (threshold styles included). A format that uses\n`$value`, `$symbol` or `[...]($style)` follows the module format syntax, with\n`$value` = `{total}`.",
+      "type": "object",
+      "properties": {
+        "disabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "style": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "description": "Prefix symbol. Default: `\"↻ \"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "format": {
+          "description": "Format string. Default: `\"{total}\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "warn_threshold": {
+          "description": "Threshold styles compare against the rendered count (`total` for\n`$cship.compactions`, the auto or manual count for the sub-tokens).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "warn_style": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "critical_threshold": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "critical_style": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "show_zero": {
+          "description": "Render the module when the count is 0. Default: `false` (hidden until\nthe first compaction).",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "auto": {
+          "description": "`[cship.compactions.auto]`: overrides for `$cship.compactions.auto`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubfieldConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "manual": {
+          "description": "`[cship.compactions.manual]`: overrides for `$cship.compactions.manual`.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubfieldConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       }
     },

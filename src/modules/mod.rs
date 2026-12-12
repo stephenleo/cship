@@ -1,5 +1,6 @@
 pub mod account;
 pub mod agent;
+pub mod compactions;
 pub mod context_bar;
 pub mod context_window;
 pub mod cost;
@@ -64,6 +65,9 @@ pub const ALL_NATIVE_MODULES: &[&str] = &[
     "cship.usage_limits.weekly",
     "cship.peak_usage",
     "cship.account",
+    "cship.compactions",
+    "cship.compactions.auto",
+    "cship.compactions.manual",
 ];
 
 /// Static dispatch registry — the ONLY file modified when adding a new native module.
@@ -157,6 +161,10 @@ pub fn render_module(
         }
         "cship.peak_usage" => peak_usage::render(ctx, cfg),
         "cship.account" => account::render(ctx, cfg),
+        // Compactions module: counted from the transcript JSONL
+        "cship.compactions" => compactions::render(ctx, cfg),
+        "cship.compactions.auto" => compactions::render_auto(ctx, cfg),
+        "cship.compactions.manual" => compactions::render_manual(ctx, cfg),
         other => {
             tracing::warn!("cship: unknown native module '{other}' — skipping");
             None

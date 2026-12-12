@@ -664,6 +664,58 @@ format = "{display_name} @ {organization}"
 
 ---
 
+## `[cship.compactions]` — Context Compactions
+
+Counts how many times the current session's context was compacted, so you can tell when a long session is due for a fresh start. Claude Code does not send this number to the statusline, so cship reads it from the session transcript (`transcript_path`): every compaction writes a line with `"subtype":"compact_boundary"`, and `compactMetadata.trigger` records whether it was `auto` or `manual` (`/compact`). Claude Code can copy earlier entries forward, so compactions are counted by unique `uuid`, not by line.
+
+The module renders nothing while the count is 0 (set `show_zero = true` to show `0`), and also when the transcript file has not been created yet.
+
+**Tokens:**
+
+| Token | Description |
+|-------|-------------|
+| `$cship.compactions` | All compactions, rendered through `format` (default `↻ 2`) |
+| `$cship.compactions.auto` | Automatic compactions only (bare count) |
+| `$cship.compactions.manual` | `/compact` compactions only (bare count) |
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `disabled` | `bool` | `false` | Hide this module and its sub-tokens |
+| `style` | `string` | — | ANSI style |
+| `symbol` | `string` | `"↻ "` | Prefix symbol |
+| `format` | `string` | `"{total}"` | Format string built from the placeholders below |
+| `warn_threshold` | `float` | — | Count at which `warn_style` applies |
+| `warn_style` | `string` | — | Style at or above `warn_threshold` |
+| `critical_threshold` | `float` | — | Count at which `critical_style` applies |
+| `critical_style` | `string` | — | Style at or above `critical_threshold` |
+| `show_zero` | `bool` | `false` | Render `0` instead of hiding the module (and its sub-tokens) before the first compaction |
+
+**Placeholders** (available in `format`):
+
+| Placeholder | Meaning |
+|-------------|---------|
+| `{total}` | All compactions this session |
+| `{auto}` | Compactions Claude Code triggered automatically |
+| `{manual}` | Compactions started with `/compact` |
+
+A `format` made of placeholders and plain text is prefixed with `symbol` and styled as a whole, threshold styles included. A format that uses `$value`, `$symbol` or `[...]($style)` follows the [format string syntax](#format-string-syntax) instead, with `$value` being the total; note that `( )` is a conditional group there, so write literal parentheses only in a plain format.
+
+Thresholds compare against the rendered count: the total for `$cship.compactions`, the auto or manual count for the sub-tokens. The sub-tokens inherit `style` and the threshold fields, and can override them (plus `symbol`, `format` and `disabled`) in `[cship.compactions.auto]` / `[cship.compactions.manual]`, like the other sub-field modules.
+
+```toml
+[cship.compactions]
+symbol             = "↻ "
+format             = "{total} ({auto}a/{manual}m)"   # ↻ 3 (2a/1m)
+warn_threshold     = 2.0
+warn_style         = "yellow"
+critical_threshold = 4.0
+critical_style     = "bold red"
+```
+
+The transcript is read on each render, but only lines containing `compact_boundary` are parsed, so a 50 MB transcript adds roughly 20 to 30 ms.
+
+---
+
 ## `[cship.peak_usage]` — Peak-Time Indicator
 
 Shows when Anthropic's peak-time rate limiting is likely active, based on current time relative to US Pacific business hours. Returns nothing outside peak hours so the indicator disappears entirely.
