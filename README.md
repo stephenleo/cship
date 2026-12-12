@@ -149,6 +149,7 @@ Everything in the [Claude Code status line documentation](https://code.claude.co
 | `$cship.usage_limits.session` / `.weekly` | The 5h / 7d window alone, colored by its own utilization (aliases: `.five_hour` / `.seven_day`; supports a `{bar}`) |
 | `$cship.account` | Authenticated Anthropic account (work/personal); map org names via `labels` |
 | `$cship.peak_usage` | Peak-time indicator (US Pacific business hours) |
+| `$cship.compactions` | Context compactions this session, with `{auto}` / `{manual}` split (from the transcript) |
 | `$cship.agent` | Sub-agent name |
 | `$cship.effort` | Reasoning effort level (`low`/`medium`/`high`/`xhigh`/`max`) |
 | `$cship.session` | Session identity info |

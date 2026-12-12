@@ -1884,3 +1884,119 @@ fn test_preset_force_requires_output() {
         .failure()
         .stdout("");
 }
+
+// ── compactions ──────────────────────────────────────────────────────────────
+
+/// A `compact_boundary` transcript line as Claude Code writes it.
+fn compact_boundary_line(uuid: &str, trigger: &str) -> String {
+    format!(
+        r#"{{"parentUuid":null,"isSidechain":false,"type":"system","subtype":"compact_boundary","content":"Conversation compacted","isMeta":false,"uuid":"{uuid}","level":"info","compactMetadata":{{"trigger":"{trigger}","preTokens":180000}}}}"#
+    )
+}
+
+/// Write `lines` as a transcript in a fresh temp dir and return the stdin JSON
+/// pointing at it (the dir guard must outlive the cship run).
+fn compactions_session(lines: &[String]) -> (tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("session.jsonl");
+    let mut body = lines.join("\n");
+    body.push('\n');
+    std::fs::write(&path, body).unwrap();
+    let json = serde_json::json!({
+        "session_id": "s",
+        "transcript_path": path.to_str().unwrap(),
+        "model": {"id": "claude-test", "display_name": "Test"},
+    })
+    .to_string();
+    (dir, json)
+}
+
+fn render_compactions(config: &str, lines: &[String]) -> String {
+    let (_dir, json) = compactions_session(lines);
+    let out = cship()
+        .args(["--config", config])
+        .write_stdin(json)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).unwrap()
+}
+
+#[test]
+fn test_compactions_counts_unique_uuids_with_base_style() {
+    let user = r#"{"type":"user","uuid":"u1","message":{"content":"hello"}}"#.to_string();
+    let lines = [
+        user,
+        compact_boundary_line("b1", "auto"),
+        compact_boundary_line("b1", "auto"), // copied forward, counted once
+        "{malformed compact_boundary".to_string(),
+    ];
+    assert_eq!(
+        render_compactions("tests/fixtures/compactions_thresholds.toml", &lines),
+        "\x1b[32mC 1 (1a/0m)\x1b[0m\n"
+    );
+}
+
+#[test]
+fn test_compactions_warn_threshold_style() {
+    let lines = [
+        compact_boundary_line("b1", "auto"),
+        compact_boundary_line("b2", "manual"),
+        compact_boundary_line("b2", "manual"),
+    ];
+    assert_eq!(
+        render_compactions("tests/fixtures/compactions_thresholds.toml", &lines),
+        "\x1b[33mC 2 (1a/1m)\x1b[0m\n"
+    );
+}
+
+#[test]
+fn test_compactions_critical_threshold_style() {
+    let lines = [
+        compact_boundary_line("b1", "auto"),
+        compact_boundary_line("b2", "auto"),
+        compact_boundary_line("b3", "manual"),
+        compact_boundary_line("b4", "auto"),
+    ];
+    assert_eq!(
+        render_compactions("tests/fixtures/compactions_thresholds.toml", &lines),
+        "\x1b[1;31mC 4 (3a/1m)\x1b[0m\n"
+    );
+}
+
+#[test]
+fn test_compactions_subtokens_default_format() {
+    let lines = [
+        compact_boundary_line("b1", "auto"),
+        compact_boundary_line("b2", "auto"),
+        compact_boundary_line("b3", "manual"),
+    ];
+    assert_eq!(
+        render_compactions("tests/fixtures/compactions_subtokens.toml", &lines),
+        "\x1b[33m↻ 3\x1b[0m | \x1b[33m2\x1b[0m | 1\n"
+    );
+}
+
+#[test]
+fn test_compactions_zero_renders_nothing() {
+    let user = r#"{"type":"user","uuid":"u1","message":{"content":"hello"}}"#.to_string();
+    assert_eq!(
+        render_compactions("tests/fixtures/compactions_thresholds.toml", &[user]),
+        ""
+    );
+}
+
+#[test]
+fn test_compactions_missing_transcript_renders_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let json = serde_json::json!({
+        "transcript_path": dir.path().join("not-yet.jsonl").to_str().unwrap(),
+    })
+    .to_string();
+    cship()
+        .args(["--config", "tests/fixtures/compactions_thresholds.toml"])
+        .write_stdin(json)
+        .assert()
+        .success()
+        .stdout("");
+}

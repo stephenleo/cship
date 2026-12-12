@@ -24,6 +24,8 @@ pub struct CshipConfig {
     pub peak_usage: Option<PeakUsageConfig>,
     pub starship_prompt: Option<StarshipPromptConfig>,
     pub account: Option<AccountConfig>,
+    /// Configuration for the `[cship.compactions]` section.
+    pub compactions: Option<CompactionsConfig>,
     /// Configuration for the `$fill` layout token (`[cship.fill]`).
     pub fill: Option<FillConfig>,
     /// Fallback terminal width (columns) used by `$fill` when auto-detection
@@ -450,6 +452,62 @@ pub struct PeakUsageConfig {
     /// End of peak window in US Pacific time, exclusive (0–24). Default: 17.
     /// Use 24 to mean "through end of day" (e.g., `start_hour = 0, end_hour = 24` = all day).
     pub end_hour: Option<u32>,
+}
+
+/// Configuration for `[cship.compactions]`: number of context compactions in the
+/// current session, counted from the transcript JSONL at `transcript_path`.
+///
+/// ## Format placeholders
+/// - `{total}`: all compactions (unique `compact_boundary` entries)
+/// - `{auto}`: compactions Claude Code triggered automatically
+/// - `{manual}`: compactions started with `/compact`
+///
+/// A `format` with neither `$` variables nor `[...](style)` spans is prefixed with
+/// `symbol` and styled as a whole (threshold styles included). A format that uses
+/// `$value`, `$symbol` or `[...]($style)` follows the module format syntax, with
+/// `$value` = `{total}`.
+#[derive(Debug, Deserialize, Default, JsonSchema)]
+pub struct CompactionsConfig {
+    pub disabled: Option<bool>,
+    pub style: Option<String>,
+    /// Prefix symbol. Default: `"↻ "`.
+    pub symbol: Option<String>,
+    /// Format string. Default: `"{total}"`.
+    pub format: Option<String>,
+    /// Threshold styles compare against the rendered count (`total` for
+    /// `$cship.compactions`, the auto or manual count for the sub-tokens).
+    pub warn_threshold: Option<f64>,
+    pub warn_style: Option<String>,
+    pub critical_threshold: Option<f64>,
+    pub critical_style: Option<String>,
+    /// Render the module when the count is 0. Default: `false` (hidden until
+    /// the first compaction).
+    pub show_zero: Option<bool>,
+    /// `[cship.compactions.auto]`: overrides for `$cship.compactions.auto`.
+    pub auto: Option<SubfieldConfig>,
+    /// `[cship.compactions.manual]`: overrides for `$cship.compactions.manual`.
+    pub manual: Option<SubfieldConfig>,
+}
+
+impl HasThresholdStyle for CompactionsConfig {
+    fn style(&self) -> Option<&str> {
+        self.style.as_deref()
+    }
+    fn warn_threshold(&self) -> Option<f64> {
+        self.warn_threshold
+    }
+    fn warn_style(&self) -> Option<&str> {
+        self.warn_style.as_deref()
+    }
+    fn critical_threshold(&self) -> Option<f64> {
+        self.critical_threshold
+    }
+    fn critical_style(&self) -> Option<&str> {
+        self.critical_style.as_deref()
+    }
+    fn symbol_str(&self) -> Option<&str> {
+        self.symbol.as_deref()
+    }
 }
 
 /// Configuration for `[cship.starship_prompt]` — renders full starship prompt as a token.

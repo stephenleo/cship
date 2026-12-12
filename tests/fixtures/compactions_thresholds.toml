@@ -1,0 +1,11 @@
+[cship]
+lines = ["$cship.compactions"]
+
+[cship.compactions]
+symbol = "C "
+style = "green"
+format = "{total} ({auto}a/{manual}m)"
+warn_threshold = 2.0
+warn_style = "yellow"
+critical_threshold = 4.0
+critical_style = "bold red"

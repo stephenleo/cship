@@ -1,0 +1,6 @@
+[cship]
+lines = ["$cship.compactions | $cship.compactions.auto | $cship.compactions.manual"]
+
+[cship.compactions]
+warn_threshold = 2.0
+warn_style = "yellow"
