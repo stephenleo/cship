@@ -63,6 +63,32 @@ pub struct UsageLimitsData {
     pub seven_day_oauth_apps_pct: Option<f64>,
     #[serde(default)]
     pub seven_day_oauth_apps_resets_at: Option<String>,
+    /// Model-scoped weekly limits from the usage API's `limits` list (entries of
+    /// kind `weekly_scoped` with a `scope.model.display_name`), keyed by
+    /// [`model_limit_key`] of the display name (`"Fable"` → `"fable"`). Empty on
+    /// the stdin path, and in cache entries written by older versions.
+    #[serde(default)]
+    pub model_weekly_limits: std::collections::BTreeMap<String, ModelWeeklyLimit>,
+}
+
+/// One model-scoped weekly limit (`limits[]` entry of kind `weekly_scoped`).
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ModelWeeklyLimit {
+    pub pct: f64,
+    /// ISO 8601 reset time, when the API sent one.
+    #[serde(default)]
+    pub resets_at: Option<String>,
+}
+
+/// Map key for a model display name: lowercased, with whitespace runs turned
+/// into `_` so the key can appear in a `$cship.usage_limits.model.<key>` token
+/// (`"Fable"` → `"fable"`, `"Opus 5"` → `"opus_5"`).
+pub fn model_limit_key(display_name: &str) -> String {
+    display_name
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("_")
+        .to_lowercase()
 }
 
 /// One standard usage window (5h or 7d) as its source reported it.
@@ -119,6 +145,103 @@ struct ApiResponse {
     seven_day_cowork: Option<UsagePeriod>,
     seven_day_oauth_apps: Option<UsagePeriod>,
     extra_usage: Option<ExtraUsageResponse>,
+    /// The `limits` list. Kept as raw JSON so one entry of an unexpected shape
+    /// (or a non-list value) never fails the whole response; see
+    /// [`parse_model_weekly_limits`].
+    #[serde(default)]
+    limits: Option<serde_json::Value>,
+}
+
+/// One `limits[]` entry. Every field is optional so new kinds and new fields
+/// deserialize; only `weekly_scoped` entries with a model scope are used.
+#[derive(serde::Deserialize)]
+struct LimitEntry {
+    kind: Option<String>,
+    percent_precise: Option<f64>,
+    resets_at: Option<String>,
+    scope: Option<LimitScope>,
+}
+
+#[derive(serde::Deserialize)]
+struct LimitScope {
+    model: Option<LimitScopeModel>,
+}
+
+#[derive(serde::Deserialize)]
+struct LimitScopeModel {
+    display_name: Option<String>,
+}
+
+/// Collect the model-scoped weekly limits from the raw `limits` value. An
+/// absent or `null` list, entries of other kinds, and entries without a model
+/// scope are normal and skipped; a model-scoped weekly entry with no usable
+/// percentage is an unexpected shape and logs at warn.
+fn parse_model_weekly_limits(
+    limits: Option<serde_json::Value>,
+) -> std::collections::BTreeMap<String, ModelWeeklyLimit> {
+    let mut out = std::collections::BTreeMap::new();
+    let entries = match limits {
+        Some(serde_json::Value::Array(entries)) => entries,
+        Some(serde_json::Value::Null) | None => {
+            tracing::debug!("cship.usage_limits: usage API response has no limits list");
+            return out;
+        }
+        Some(other) => {
+            tracing::warn!(
+                "cship.usage_limits: usage API limits field is not a list ({other}); ignoring it"
+            );
+            return out;
+        }
+    };
+    for raw in entries {
+        let entry: LimitEntry = match serde_json::from_value(raw) {
+            Ok(e) => e,
+            Err(e) => {
+                tracing::debug!("cship.usage_limits: skipping unreadable limits entry: {e}");
+                continue;
+            }
+        };
+        if entry.kind.as_deref() != Some("weekly_scoped") {
+            continue;
+        }
+        let name = match entry
+            .scope
+            .and_then(|s| s.model)
+            .and_then(|m| m.display_name)
+        {
+            Some(n) if !n.trim().is_empty() => n,
+            _ => {
+                tracing::debug!(
+                    "cship.usage_limits: weekly_scoped limit has no model display_name; skipping it"
+                );
+                continue;
+            }
+        };
+        let pct = match entry.percent_precise {
+            Some(p) => p,
+            None => {
+                tracing::warn!(
+                    "cship.usage_limits: weekly_scoped limit for {name} has no percent_precise; skipping it"
+                );
+                continue;
+            }
+        };
+        let key = model_limit_key(&name);
+        if out.contains_key(&key) {
+            tracing::debug!(
+                "cship.usage_limits: duplicate weekly_scoped limit for {name}; keeping the first"
+            );
+            continue;
+        }
+        out.insert(
+            key,
+            ModelWeeklyLimit {
+                pct,
+                resets_at: entry.resets_at,
+            },
+        );
+    }
+    out
 }
 
 #[derive(serde::Deserialize)]
@@ -171,7 +294,7 @@ struct ExtraUsageResponse {
 
 /// Parse a raw JSON string into `UsageLimitsData`.
 /// Extracted from `fetch_usage_limits` for unit-testability without HTTP.
-fn parse_api_response(json: &str) -> Result<UsageLimitsData, String> {
+pub(crate) fn parse_api_response(json: &str) -> Result<UsageLimitsData, String> {
     let api: ApiResponse =
         serde_json::from_str(json).map_err(|e| format!("unexpected response format: {e}"))?;
 
@@ -220,6 +343,7 @@ fn parse_api_response(json: &str) -> Result<UsageLimitsData, String> {
         seven_day_cowork_resets_at: cowork_reset,
         seven_day_oauth_apps_pct: oauth_apps_pct,
         seven_day_oauth_apps_resets_at: oauth_apps_reset,
+        model_weekly_limits: parse_model_weekly_limits(api.limits),
     })
 }
 
@@ -568,5 +692,128 @@ mod tests {
         assert!(!data.five_hour_absent);
         assert!(!data.seven_day_absent);
         assert_eq!(data.five_hour().map(|w| w.pct), Some(12.0));
+    }
+
+    // ── #235: model-scoped weekly limits from the `limits` list ──────────────
+
+    const STANDARD: &str = r#""five_hour": {"utilization": 10.0, "resets_at": null},
+        "seven_day": {"utilization": 20.0, "resets_at": null}"#;
+
+    fn parse_with(extra: &str) -> UsageLimitsData {
+        parse_api_response(&format!("{{{STANDARD}{extra}}}")).expect("response must parse")
+    }
+
+    #[test]
+    fn test_parse_limits_fable_present() {
+        let data = parse_with(
+            r#", "seven_day_opus": null, "limits": [
+                {"kind": "weekly_scoped", "percent_precise": 18.4,
+                 "resets_at": "2026-12-17T21:59:59.989268+00:00",
+                 "scope": {"model": {"display_name": "Fable"}}}
+            ]"#,
+        );
+        let fable = data.model_weekly_limits.get("fable").expect("fable entry");
+        assert!((fable.pct - 18.4).abs() < f64::EPSILON);
+        assert_eq!(
+            fable.resets_at.as_deref(),
+            Some("2026-12-17T21:59:59.989268+00:00")
+        );
+        assert_eq!(data.model_weekly_limits.len(), 1);
+        assert!(data.seven_day_opus_pct.is_none());
+        assert_eq!(data.seven_day().map(|w| w.pct), Some(20.0));
+    }
+
+    #[test]
+    fn test_parse_limits_absent_or_null_leaves_map_empty() {
+        for extra in ["", r#", "limits": null"#, r#", "limits": []"#] {
+            let data = parse_with(extra);
+            assert!(data.model_weekly_limits.is_empty(), "{extra:?}");
+            assert_eq!(data.five_hour().map(|w| w.pct), Some(10.0), "{extra:?}");
+        }
+    }
+
+    #[test]
+    fn test_parse_limits_non_list_value_is_ignored() {
+        for extra in [
+            r#", "limits": {"kind": "weekly_scoped"}"#,
+            r#", "limits": 3"#,
+        ] {
+            let data = parse_with(extra);
+            assert!(data.model_weekly_limits.is_empty(), "{extra:?}");
+            assert_eq!(data.seven_day().map(|w| w.pct), Some(20.0), "{extra:?}");
+        }
+    }
+
+    #[test]
+    fn test_parse_limits_skips_unknown_kinds_and_unscoped_entries() {
+        let data = parse_with(
+            r#", "limits": [
+                {"kind": "monthly_pool", "percent_precise": 50.0,
+                 "scope": {"model": {"display_name": "Opus"}}},
+                {"kind": "weekly_scoped", "percent_precise": 5.0},
+                {"kind": "weekly_scoped", "percent_precise": 6.0, "scope": null},
+                {"kind": "weekly_scoped", "percent_precise": 7.0, "scope": {"product": "cowork"}},
+                {"kind": "weekly_scoped", "percent_precise": 8.0, "scope": {"model": {}}},
+                {"percent_precise": 9.0, "scope": {"model": {"display_name": "Haiku"}}},
+                {"kind": "weekly_scoped", "scope": {"model": {"display_name": "NoPct"}}},
+                {"kind": "weekly_scoped", "percent_precise": "lots",
+                 "scope": {"model": {"display_name": "BadPct"}}},
+                "not an object",
+                {"kind": "weekly_scoped", "percent_precise": 18.4,
+                 "scope": {"model": {"display_name": "Fable"}}}
+            ]"#,
+        );
+        let keys: Vec<&str> = data
+            .model_weekly_limits
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, ["fable"]);
+        assert_eq!(data.model_weekly_limits["fable"].resets_at, None);
+    }
+
+    #[test]
+    fn test_parse_limits_tolerates_extra_fields_and_keys_new_models() {
+        let data = parse_with(
+            r#", "limits": [
+                {"kind": "weekly_scoped", "percent_precise": 18.4, "percent": 18,
+                 "resets_at": "2026-12-17T21:59:59Z", "id": "abc", "window_days": 7,
+                 "scope": {"model": {"display_name": "Fable", "id": "fable-x", "tier": 2},
+                           "org": "o"}},
+                {"kind": "weekly_scoped", "percent_precise": 2.5,
+                 "scope": {"model": {"display_name": "Opus 5"}}},
+                {"kind": "weekly_scoped", "percent_precise": 99.0,
+                 "scope": {"model": {"display_name": "fable"}}}
+            ], "future_top_level": {"x": 1}"#,
+        );
+        assert_eq!(data.model_weekly_limits.len(), 2);
+        assert!((data.model_weekly_limits["fable"].pct - 18.4).abs() < f64::EPSILON);
+        assert!((data.model_weekly_limits["opus_5"].pct - 2.5).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn test_model_limit_key_normalizes_display_names() {
+        assert_eq!(model_limit_key("Fable"), "fable");
+        assert_eq!(model_limit_key("  Opus   5 "), "opus_5");
+    }
+
+    /// The map round-trips through the cache, and cache entries written before
+    /// it existed read as an empty map.
+    #[test]
+    fn test_model_weekly_limits_cache_round_trip_and_old_entries() {
+        let data = parse_with(
+            r#", "limits": [{"kind": "weekly_scoped", "percent_precise": 18.4,
+                "scope": {"model": {"display_name": "Fable"}}}]"#,
+        );
+        let back: UsageLimitsData =
+            serde_json::from_str(&serde_json::to_string(&data).unwrap()).unwrap();
+        assert_eq!(back.model_weekly_limits, data.model_weekly_limits);
+
+        let old: UsageLimitsData = serde_json::from_str(
+            r#"{"five_hour_pct": 1.0, "seven_day_pct": 2.0,
+                "five_hour_resets_at": "", "seven_day_resets_at": ""}"#,
+        )
+        .unwrap();
+        assert!(old.model_weekly_limits.is_empty());
     }
 }

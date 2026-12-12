@@ -1,0 +1,6 @@
+# Same tokens with stdin_only: the usage API data must not be used (#235).
+[cship]
+lines = ["$cship.usage_limits.opus $cship.usage_limits.fable"]
+
+[cship.usage_limits]
+stdin_only = true

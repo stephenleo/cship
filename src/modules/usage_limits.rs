@@ -470,7 +470,8 @@ pub fn render(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
     Some(apply_threshold(&content, &data, cfg))
 }
 
-/// Render only the per-model breakdown (opus, sonnet, cowork, oauth_apps).
+/// Render only the per-model breakdown (opus, sonnet, cowork, oauth_apps, then any
+/// model-scoped weekly limits such as fable).
 pub fn render_per_model(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
     let data = resolve_data(ctx, cfg)?;
     let default_ul_cfg = UsageLimitsConfig::default();
@@ -618,6 +619,53 @@ pub fn render_oauth_apps(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
         |d| &d.seven_day_oauth_apps_resets_at,
         |c| c.oauth_apps_format.as_deref(),
     )
+}
+
+/// Format override for a model-scoped weekly limit: `fable_format` for `fable`,
+/// then `model_formats.<key>`. `None` means the `"<key> {pct}%"` default.
+fn scoped_model_format<'a>(cfg: &'a UsageLimitsConfig, key: &str) -> Option<&'a str> {
+    let dedicated = match key {
+        "fable" => cfg.fable_format.as_deref(),
+        _ => None,
+    };
+    dedicated.or_else(|| {
+        cfg.model_formats
+            .as_ref()
+            .and_then(|m| m.get(key))
+            .map(String::as_str)
+    })
+}
+
+/// Render one model-scoped weekly limit from the usage API's `limits` list,
+/// looked up by its key (see `crate::usage_limits::model_limit_key`). Returns
+/// `None` when the account has no such limit: the API lists none for it, or no
+/// API data is used at all (stdin path, `stdin_only`, Codex, third-party
+/// provider). That is a normal plan state, so it logs at debug.
+pub fn render_scoped_model(ctx: &Context, cfg: &CshipConfig, key: &str) -> Option<String> {
+    let data = resolve_data(ctx, cfg)?;
+    let default_ul_cfg = UsageLimitsConfig::default();
+    let ul_cfg = cfg.usage_limits.as_ref().unwrap_or(&default_ul_cfg);
+    let limit = match data.model_weekly_limits.get(key) {
+        Some(l) => l,
+        None => {
+            tracing::debug!(
+                "cship.usage_limits: no weekly {key} limit reported for this account; hiding the token"
+            );
+            return None;
+        }
+    };
+    let content = format_single_model(
+        key,
+        Some(limit.pct),
+        &limit.resets_at,
+        scoped_model_format(ul_cfg, key),
+    )?;
+    Some(apply_threshold(&content, &data, cfg))
+}
+
+/// Render only the Fable weekly limit.
+pub fn render_fable(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
+    render_scoped_model(ctx, cfg, "fable")
 }
 
 /// Render only the extra usage section.
@@ -832,7 +880,8 @@ fn format_single_model(
     )
 }
 
-/// Format the per-model breakdown (opus, sonnet, cowork, oauth_apps).
+/// Format the per-model breakdown (opus, sonnet, cowork, oauth_apps, then any
+/// model-scoped weekly limits such as fable).
 /// Returns an empty string when no per-model data is present.
 fn format_per_model(data: &UsageLimitsData, cfg: &UsageLimitsConfig) -> String {
     let sep = cfg.separator.as_deref().unwrap_or(" | ");
@@ -843,13 +892,22 @@ fn format_per_model(data: &UsageLimitsData, cfg: &UsageLimitsConfig) -> String {
     parts.join(sep)
 }
 
-/// Return the list of (name, pct, resets_at, format_override) for all per-model entries.
+/// Return the list of (name, pct, resets_at, format_override) for all per-model entries:
+/// the fixed `seven_day_*` breakdowns, then each model-scoped weekly limit by key.
 #[allow(clippy::type_complexity)]
 fn model_entries<'a>(
     data: &'a UsageLimitsData,
     cfg: &'a UsageLimitsConfig,
 ) -> Vec<(&'a str, Option<f64>, &'a Option<String>, Option<&'a str>)> {
-    vec![
+    let scoped = data.model_weekly_limits.iter().map(|(key, limit)| {
+        (
+            key.as_str(),
+            Some(limit.pct),
+            &limit.resets_at,
+            scoped_model_format(cfg, key),
+        )
+    });
+    let mut entries = vec![
         (
             "opus",
             data.seven_day_opus_pct,
@@ -874,7 +932,9 @@ fn model_entries<'a>(
             &data.seven_day_oauth_apps_resets_at,
             cfg.oauth_apps_format.as_deref(),
         ),
-    ]
+    ];
+    entries.extend(scoped);
+    entries
 }
 
 /// Format the extra usage section. Returns `None` when extra usage is absent or disabled.
@@ -3607,5 +3667,185 @@ mod tests {
         let out = render(&ctx, &CshipConfig::default()).unwrap();
         assert_eq!(full_data_calls(), 1);
         assert!(out.contains("extra"), "API extra usage: {out}");
+    }
+
+    // ── #235: model-scoped weekly limits (`$cship.usage_limits.fable`) ───────
+
+    fn api_data_with_fable() -> UsageLimitsData {
+        let mut data = UsageLimitsData {
+            seven_day_opus_pct: Some(12.0),
+            ..api_window_data()
+        };
+        data.model_weekly_limits.insert(
+            "fable".into(),
+            crate::usage_limits::ModelWeeklyLimit {
+                pct: 18.4,
+                resets_at: Some(epoch_to_iso(Some(now_epoch() + 3 * 86_400 + 3_600))),
+            },
+        );
+        data
+    }
+
+    #[test]
+    fn test_render_fable_default_format() {
+        let _full = FullDataGuard::set(api_data_with_fable());
+        let (_dir, ctx) = ctx_with_transcript();
+        let cfg = CshipConfig::default();
+        assert_eq!(render_fable(&ctx, &cfg).as_deref(), Some("fable 18%"));
+        // The generic token reads the same entry, case-insensitively.
+        for token in [
+            "cship.usage_limits.fable",
+            "cship.usage_limits.model.fable",
+            "cship.usage_limits.model.Fable",
+        ] {
+            assert_eq!(
+                crate::modules::render_module(token, &ctx, &cfg).as_deref(),
+                Some("fable 18%"),
+                "{token}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_render_fable_custom_format_and_model_formats() {
+        let _full = FullDataGuard::set(api_data_with_fable());
+        let (_dir, ctx) = ctx_with_transcript();
+        let mut formats = std::collections::HashMap::new();
+        formats.insert("fable".to_string(), "F {pct}%".to_string());
+        let mut cfg = CshipConfig {
+            usage_limits: Some(UsageLimitsConfig {
+                model_formats: Some(formats),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(render_fable(&ctx, &cfg).as_deref(), Some("F 18%"));
+        // `fable_format` wins over `model_formats.fable`.
+        cfg.usage_limits.as_mut().unwrap().fable_format =
+            Some("fable {pct}% left {remaining}% resets {reset}".into());
+        let out = render_fable(&ctx, &cfg).unwrap();
+        assert!(out.starts_with("fable 18% left 82% resets 3d"), "{out}");
+    }
+
+    #[test]
+    fn test_render_fable_threshold_styling_matches_opus() {
+        let _full = FullDataGuard::set(api_data_with_fable());
+        let (_dir, ctx) = ctx_with_transcript();
+        let cfg = CshipConfig {
+            usage_limits: Some(UsageLimitsConfig {
+                warn_threshold: Some(50.0),
+                warn_style: Some("yellow".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let fable = render_fable(&ctx, &cfg).unwrap();
+        let opus = render_opus(&ctx, &cfg).unwrap();
+        // Like opus, colored by max(5h, 7d) = 60% here.
+        assert!(
+            fable.contains("\x1b[33m") && fable.contains("fable 18%"),
+            "{fable:?}"
+        );
+        assert!(opus.contains("\x1b[33m"), "{opus:?}");
+    }
+
+    #[test]
+    fn test_render_fable_absent_returns_none() {
+        let _full = FullDataGuard::set(api_window_data());
+        let (_dir, ctx) = ctx_with_transcript();
+        let cfg = CshipConfig::default();
+        assert!(render_fable(&ctx, &cfg).is_none());
+        assert!(render_scoped_model(&ctx, &cfg, "haiku").is_none());
+        assert!(crate::modules::render_module("cship.usage_limits.model.", &ctx, &cfg).is_none());
+        // The rest of the usage output still renders.
+        assert!(render(&ctx, &cfg).is_some());
+    }
+
+    #[test]
+    fn test_render_fable_none_without_any_source() {
+        let (_dir, ctx) = ctx_with_transcript();
+        assert!(render_fable(&ctx, &CshipConfig::default()).is_none());
+    }
+
+    #[test]
+    fn test_per_model_breakdown_includes_scoped_models() {
+        let _full = FullDataGuard::set(api_data_with_fable());
+        let (_dir, ctx) = ctx_with_transcript();
+        let out = render_per_model(&ctx, &CshipConfig::default()).unwrap();
+        assert_eq!(out, "opus 12% | fable 18%");
+        let cfg = CshipConfig {
+            usage_limits: Some(UsageLimitsConfig {
+                show_per_model: Some(true),
+                five_hour_format: Some("5h {pct}%".into()),
+                seven_day_format: Some("7d {pct}%".into()),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(
+            render(&ctx, &cfg).as_deref(),
+            Some("5h 30% | 7d 60% | opus 12% | fable 18%")
+        );
+    }
+
+    /// Stdin-only, Codex and third-party-provider sessions never use API data,
+    /// so the Fable token renders nothing, like opus.
+    #[test]
+    fn test_fable_renders_nothing_when_oauth_path_is_skipped() {
+        let _full = FullDataGuard::set(api_data_with_fable());
+        let (_dir, ctx) = ctx_with_pcts(20.0, 10.0);
+        assert!(render_fable(&ctx, &stdin_only_cfg()).is_none());
+        assert!(render_opus(&ctx, &stdin_only_cfg()).is_none());
+
+        let (_codex_dir, mut codex) = ctx_with_pcts(20.0, 10.0);
+        codex.host = crate::context::Host::Codex;
+        assert!(render_fable(&codex, &CshipConfig::default()).is_none());
+
+        {
+            let _env = ProviderEnvGuard::set(&[("CLAUDE_CODE_USE_BEDROCK", "1")]);
+            assert!(render_fable(&ctx, &CshipConfig::default()).is_none());
+        }
+        assert_eq!(full_data_calls(), 0, "OAuth path must not run");
+
+        // Control: the same setup without any skip does render it.
+        assert_eq!(
+            render_fable(&ctx, &CshipConfig::default()).as_deref(),
+            Some("fable 18%")
+        );
+    }
+
+    /// The full line from issue #235, rendered through the line renderer.
+    #[test]
+    fn test_render_line_with_opus_and_fable_tokens() {
+        let _full = FullDataGuard::set(api_data_with_fable());
+        let (_dir, ctx) = ctx_with_transcript();
+        let lines = vec!["$cship.usage_limits.opus $cship.usage_limits.fable".to_string()];
+        let out = crate::renderer::render(&lines, &ctx, &CshipConfig::default());
+        println!("rendered: {out:?}");
+        assert_eq!(out, "opus 12% fable 18%");
+    }
+
+    /// Raw usage API response (shape from issue #235) → parse → render line.
+    #[test]
+    fn test_render_line_from_raw_api_response() {
+        let json = r#"{
+            "five_hour": {"utilization": 10.0, "resets_at": null},
+            "seven_day": {"utilization": 20.0, "resets_at": null},
+            "seven_day_opus": {"utilization": 12.0, "resets_at": null},
+            "seven_day_sonnet": null,
+            "limits": [
+                {"kind": "weekly", "percent_precise": 20.0},
+                {"kind": "weekly_scoped", "percent_precise": 18.4,
+                 "resets_at": "2026-12-17T21:59:59.989268+00:00",
+                 "scope": {"model": {"display_name": "Fable"}}}
+            ]
+        }"#;
+        let data = crate::usage_limits::parse_api_response(json).unwrap();
+        let _full = FullDataGuard::set(data);
+        let (_dir, ctx) = ctx_with_transcript();
+        let lines = vec!["$cship.usage_limits.opus $cship.usage_limits.fable".to_string()];
+        let out = crate::renderer::render(&lines, &ctx, &CshipConfig::default());
+        println!("rendered: {out:?}");
+        assert_eq!(out, "opus 12% fable 18%");
     }
 }

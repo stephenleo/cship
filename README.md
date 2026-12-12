@@ -143,7 +143,8 @@ Everything in the [Claude Code status line documentation](https://code.claude.co
 | `$cship.cost.total_lines_added` | Lines added this session |
 | `$cship.cost.total_lines_removed` | Lines removed this session |
 | `$cship.usage_limits` | API usage limits (5hr / 7-day, plus per-model and extra-usage when available) |
-| `$cship.usage_limits.per_model` | 7-day per-model breakdown (opus / sonnet / cowork / oauth) |
+| `$cship.usage_limits.per_model` | 7-day per-model breakdown (opus / sonnet / cowork / oauth, plus model-scoped weekly limits such as fable) |
+| `$cship.usage_limits.fable` | Fable weekly limit alone (any model-scoped limit: `$cship.usage_limits.model.<name>`) |
 | `$cship.usage_limits.extra_usage` | Extra-credits section with `{active}` indicator |
 | `$cship.usage_limits.session` / `.weekly` | The 5h / 7d window alone, colored by its own utilization (aliases: `.five_hour` / `.seven_day`; supports a `{bar}`) |
 | `$cship.account` | Authenticated Anthropic account (work/personal); map org names via `labels` |

@@ -1089,6 +1089,23 @@
             "null"
           ]
         },
+        "fable_format": {
+          "description": "Format string for the Fable weekly limit (`$cship.usage_limits.fable`).\nShown when the usage API's `limits` list has a Fable-scoped weekly entry.\nPlaceholders: {pct}, {reset}, {reset_at}, {remaining}, {pace}\nDefault: \"fable {pct}%\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model_formats": {
+          "description": "Format strings for model-scoped weekly limits, keyed by the model's key:\nits display name lowercased, with spaces as `_` (e.g. `fable`, `opus_5`).\nUsed by `$cship.usage_limits.model.<key>` and by the per-model breakdown.\n`fable_format`, when set, takes precedence for `fable`.\nPlaceholders: {pct}, {reset}, {reset_at}, {remaining}, {pace}\nDefault for each: \"<key> {pct}%\"",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "bar_width": {
           "description": "Width (in characters) of the `{bar}` placeholder available in\n`five_hour_format` / `seven_day_format` and the per-period tokens\n(`$cship.usage_limits.session`/`.weekly`, a.k.a. `.five_hour`/`.seven_day`).\nDefault: 10.",
           "type": [

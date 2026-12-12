@@ -1,0 +1,4 @@
+# Per-model usage tokens from the usage API (#235). Read from the shared usage
+# state file the test seeds; stdin carries no rate_limits.
+[cship]
+lines = ["$cship.usage_limits.opus $cship.usage_limits.fable"]
