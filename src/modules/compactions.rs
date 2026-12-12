@@ -109,6 +109,39 @@ fn load_counts(ctx: &Context) -> Option<Counts> {
             return None;
         }
     };
+    // The key includes length and mtime so a transcript that grew between two
+    // reads on the same thread (tests, long-lived workers) is scanned again.
+    let key = (path.to_string(), file_stamp(path));
+    if let Some((cached_key, counts)) = COUNTS_CACHE.with(|c| c.borrow().clone())
+        && cached_key == key
+    {
+        return counts;
+    }
+    let counts = scan_transcript(path);
+    COUNTS_CACHE.with(|c| *c.borrow_mut() = Some((key, counts)));
+    counts
+}
+
+type Stamp = Option<(u64, Option<std::time::SystemTime>)>;
+/// Transcript path and stamp, with the counts scanned for them.
+type CachedCounts = ((String, Stamp), Option<Counts>);
+
+fn file_stamp(path: &str) -> Stamp {
+    std::fs::metadata(path)
+        .ok()
+        .map(|m| (m.len(), m.modified().ok()))
+}
+
+thread_local! {
+    /// Per-render memo for `load_counts`, keyed by transcript path, so a line
+    /// using `$cship.compactions`, `.auto` and `.manual` scans the transcript once.
+    /// Each render runs on a thread of its own (one process per render under
+    /// Claude Code, a fresh worker thread per read under `cship codex-mcp`).
+    static COUNTS_CACHE: std::cell::RefCell<Option<CachedCounts>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn scan_transcript(path: &str) -> Option<Counts> {
     let file = match std::fs::File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -385,6 +418,28 @@ mod tests {
         let cfg = CshipConfig::default();
         assert_eq!(render(&ctx, &cfg), Some("↻ 2".to_string()));
         assert_eq!(render_auto(&ctx, &cfg), Some("1".to_string()));
+        assert_eq!(render_manual(&ctx, &cfg), Some("1".to_string()));
+    }
+
+    /// All three tokens share one scan per render; a transcript that grows
+    /// afterwards (new length) is scanned again on the same thread.
+    #[test]
+    fn test_counts_memoised_per_render_and_refreshed_on_growth() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.jsonl");
+        std::fs::write(&path, boundary("b1", "auto")).unwrap();
+        let ctx = ctx_for(&path);
+        let cfg = CshipConfig::default();
+        assert_eq!(render(&ctx, &cfg), Some("↻ 1".to_string()));
+        assert_eq!(
+            COUNTS_CACHE.with(|c| c.borrow().as_ref().map(|(_, n)| *n)),
+            Some(Some(counts(1, 1, 0)))
+        );
+        assert_eq!(render_auto(&ctx, &cfg), Some("1".to_string()));
+
+        let body = [boundary("b1", "auto"), boundary("b2", "manual")].join("\n");
+        std::fs::write(&path, body).unwrap();
+        assert_eq!(render(&ctx, &cfg), Some("↻ 2".to_string()));
         assert_eq!(render_manual(&ctx, &cfg), Some("1".to_string()));
     }
 

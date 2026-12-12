@@ -470,7 +470,7 @@ Displays 5-hour and 7-day API utilization percentages with time-to-reset.
 
 Claude Code sends no `rate_limits.five_hour` for an account without a 5-hour limit, and the usage API returns `five_hour: null`. In that case `$cship.usage_limits` leaves out the 5h part and `$cship.usage_limits.session` renders nothing. If only the session JSON omits it while the usage API does report a 5-hour window, cship shows the API's values. A missing 7-day window is handled the same way: its part is left out and `$cship.usage_limits.weekly` renders nothing. A window that is reported at 0% still renders.
 
-Some models have their own weekly limit on top of the 7-day total. The usage API lists these in its `limits` list as `weekly_scoped` entries with a model scope, which cship reads for every model, keyed by the model's display name in lowercase with spaces as `_` (`Fable` → `fable`, `Opus 5` → `opus_5`). `$cship.usage_limits.fable` shows the Fable entry; `$cship.usage_limits.model.<key>` shows any other one, so a new model's limit can be shown without a cship release. Each renders nothing when the account has no such limit, and, like the other per-model tokens, nothing under `stdin_only`, under Codex, or in a third-party-provider session, since this value comes only from the usage API. These tokens use the same threshold styling as `$cship.usage_limits.opus`.
+Some models have their own weekly limit on top of the 7-day total. The usage API lists these in its `limits` list as `weekly_scoped` entries with a model scope, which cship reads for every model, keyed by the model's display name in lowercase with spaces and dots as `_` (`Fable` → `fable`, `Opus 5` → `opus_5`, `Opus 4.5` → `opus_4_5`). `$cship.usage_limits.fable` shows the Fable entry; `$cship.usage_limits.model.<key>` shows any other one, so a new model's limit can be shown without a cship release. Each renders nothing when the account has no such limit, and, like the other per-model tokens, nothing under `stdin_only`, under Codex, or in a third-party-provider session, since this value comes only from the usage API. These tokens use the same threshold styling as `$cship.usage_limits.opus`.
 
 The sub-tokens let you place sections independently in your `lines` layout — e.g., keep the 5h/7d pair on one row and push per-model onto a second row.
 
@@ -712,7 +712,7 @@ critical_threshold = 4.0
 critical_style     = "bold red"
 ```
 
-The transcript is read on each render, but only lines containing `compact_boundary` are parsed, so a 50 MB transcript adds roughly 20 to 30 ms.
+The transcript is read on each render, but only lines containing `compact_boundary` are parsed, so a 50 MB transcript adds roughly 20 to 30 ms. The file is read once per render however many compaction tokens the line uses.
 
 ---
 

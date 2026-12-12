@@ -88,6 +88,7 @@ pub fn model_limit_key(display_name: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join("_")
+        .replace('.', "_")
         .to_lowercase()
 }
 
@@ -187,8 +188,15 @@ fn parse_model_weekly_limits(
             return out;
         }
         Some(other) => {
+            let kind = match other {
+                serde_json::Value::Bool(_) => "a boolean",
+                serde_json::Value::Number(_) => "a number",
+                serde_json::Value::String(_) => "a string",
+                serde_json::Value::Object(_) => "an object",
+                _ => "not a list",
+            };
             tracing::warn!(
-                "cship.usage_limits: usage API limits field is not a list ({other}); ignoring it"
+                "cship.usage_limits: usage API limits field is {kind}, not a list; ignoring it"
             );
             return out;
         }
@@ -795,6 +803,8 @@ mod tests {
     fn test_model_limit_key_normalizes_display_names() {
         assert_eq!(model_limit_key("Fable"), "fable");
         assert_eq!(model_limit_key("  Opus   5 "), "opus_5");
+        // Dots would make `model_formats` keys dotted TOML keys.
+        assert_eq!(model_limit_key("Opus 4.5"), "opus_4_5");
     }
 
     /// The map round-trips through the cache, and cache entries written before

@@ -899,14 +899,6 @@ fn model_entries<'a>(
     data: &'a UsageLimitsData,
     cfg: &'a UsageLimitsConfig,
 ) -> Vec<(&'a str, Option<f64>, &'a Option<String>, Option<&'a str>)> {
-    let scoped = data.model_weekly_limits.iter().map(|(key, limit)| {
-        (
-            key.as_str(),
-            Some(limit.pct),
-            &limit.resets_at,
-            scoped_model_format(cfg, key),
-        )
-    });
     let mut entries = vec![
         (
             "opus",
@@ -933,6 +925,27 @@ fn model_entries<'a>(
             cfg.oauth_apps_format.as_deref(),
         ),
     ];
+    // A scoped limit that repeats a fixed row already holding a value (the API
+    // may list Opus both as `seven_day_opus` and as a `weekly_scoped` entry)
+    // would show that model twice, so the fixed row wins.
+    let fixed_with_value: Vec<&str> = entries
+        .iter()
+        .filter(|(_, pct, _, _)| pct.is_some())
+        .map(|(name, _, _, _)| *name)
+        .collect();
+    let scoped: Vec<_> = data
+        .model_weekly_limits
+        .iter()
+        .filter(|(key, _)| !fixed_with_value.contains(&key.as_str()))
+        .map(|(key, limit)| {
+            (
+                key.as_str(),
+                Some(limit.pct),
+                &limit.resets_at,
+                scoped_model_format(cfg, key),
+            )
+        })
+        .collect();
     entries.extend(scoped);
     entries
 }
@@ -3786,6 +3799,26 @@ mod tests {
             render(&ctx, &cfg).as_deref(),
             Some("5h 30% | 7d 60% | opus 12% | fable 18%")
         );
+    }
+
+    /// A scoped entry repeating a fixed row that has a value is listed once;
+    /// one repeating an empty fixed row still appears.
+    #[test]
+    fn test_per_model_breakdown_skips_scoped_duplicate_of_fixed_row() {
+        let mut data = api_data_with_fable();
+        for (key, pct) in [("opus", 40.0), ("sonnet", 7.0)] {
+            data.model_weekly_limits.insert(
+                key.into(),
+                crate::usage_limits::ModelWeeklyLimit {
+                    pct,
+                    resets_at: None,
+                },
+            );
+        }
+        let _full = FullDataGuard::set(data);
+        let (_dir, ctx) = ctx_with_transcript();
+        let out = render_per_model(&ctx, &CshipConfig::default()).unwrap();
+        assert_eq!(out, "opus 12% | fable 18% | sonnet 7%");
     }
 
     /// Stdin-only, Codex and third-party-provider sessions never use API data,

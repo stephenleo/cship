@@ -166,6 +166,11 @@ fn is_disabled(name: &str, cfg: &crate::config::CshipConfig) -> bool {
             .and_then(|m| m.disabled)
             .unwrap_or(false),
         "vim" => cfg.vim.as_ref().and_then(|m| m.disabled).unwrap_or(false),
+        "compactions" => cfg
+            .compactions
+            .as_ref()
+            .and_then(|m| m.disabled)
+            .unwrap_or(false),
         "agent" => cfg.agent.as_ref().and_then(|m| m.disabled).unwrap_or(false),
         "effort" => cfg
             .effort
@@ -279,6 +284,10 @@ fn error_hint_for(
         "context_bar" | "context_window" => (
             "context_window data absent from Claude Code context (may be absent early in a session)".into(),
             "Ensure Claude Code is running. Context window data appears after the first API response.".into(),
+        ),
+        "compactions" => (
+            "no compactions in this session yet, or transcript_path absent".into(),
+            "Nothing is wrong if the session has not been compacted: the token stays hidden at 0. Set `show_zero = true` under [cship.compactions] to always show it.".into(),
         ),
         "vim" => (
             "vim mode data absent — vim mode may not be enabled".into(),
@@ -418,6 +427,7 @@ fn config_section_for(module_name: &str, cfg: &crate::config::CshipConfig) -> &'
         "context_bar" if cfg.context_bar.is_some() => "[cship.context_bar]",
         "context_window" if cfg.context_window.is_some() => "[cship.context_window]",
         "vim" if cfg.vim.is_some() => "[cship.vim]",
+        "compactions" if cfg.compactions.is_some() => "[cship.compactions]",
         "agent" if cfg.agent.is_some() => "[cship.agent]",
         "effort" if cfg.effort.is_some() => "[cship.effort]",
         "cwd" | "session_id" | "transcript_path" | "version" | "output_style"
@@ -527,6 +537,32 @@ mod tests {
         // The hint should report the explicit-disable case, not the absent-data case.
         let (status, _) = error_hint_for("cship.effort", &Context::default(), &cfg);
         assert!(status.contains("disabled"), "status: {status}");
+    }
+
+    #[test]
+    fn test_compactions_disabled_and_zero_hints() {
+        let cfg = CshipConfig {
+            compactions: Some(crate::config::CompactionsConfig {
+                disabled: Some(true),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert!(is_disabled("cship.compactions.auto", &cfg));
+        assert_eq!(
+            config_section_for("cship.compactions", &cfg),
+            "[cship.compactions]"
+        );
+        let (status, _) = error_hint_for("cship.compactions", &Context::default(), &cfg);
+        assert!(status.contains("disabled"), "status: {status}");
+
+        let (status, hint) = error_hint_for(
+            "cship.compactions",
+            &Context::default(),
+            &CshipConfig::default(),
+        );
+        assert!(status.contains("no compactions"), "status: {status}");
+        assert!(hint.contains("show_zero"), "hint: {hint}");
     }
 
     #[test]
