@@ -12,7 +12,9 @@ macro_rules! warn_once {
 
 pub mod account;
 pub mod ansi;
+pub mod bar;
 pub mod cache;
+pub mod clock;
 pub mod codex;
 pub mod config;
 pub mod context;

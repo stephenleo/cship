@@ -1,7 +1,7 @@
 use crate::config::CshipConfig;
 use crate::context::Context;
 
-const DEFAULT_BAR_WIDTH: u32 = 10;
+use crate::bar::DEFAULT_BAR_WIDTH;
 const DEFAULT_FILLED_CHAR: &str = "█";
 const DEFAULT_EMPTY_CHAR: &str = "░";
 
@@ -39,7 +39,10 @@ pub fn render(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
         .and_then(filled_text_slots);
     let width = match &slots {
         Some(slots) => slots.len(),
-        None => bar_cfg.and_then(|c| c.width).unwrap_or(DEFAULT_BAR_WIDTH) as usize,
+        None => bar_cfg
+            .and_then(|c| c.width)
+            .map(|w| w as usize)
+            .unwrap_or(DEFAULT_BAR_WIDTH),
     };
     let full_at = match bar_cfg.and_then(|c| c.full_at) {
         Some(pct) if pct.is_finite() && pct > 0.0 => {
@@ -60,11 +63,7 @@ pub fn render(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
         }
         None => 100.0,
     };
-    // Floor via `as usize` truncation — NOT round. The percentage text uses {:.0} (round).
-    // At boundary values like 99.5%, bar shows 9/10 filled while text shows "100%".
-    // This is intentional: the bar is a visual approximation, the number is canonical.
-    let filled = ((used_pct / full_at) * width as f64) as usize;
-    let filled = filled.min(width); // cap once used_pct reaches full_at
+    let filled = crate::bar::filled_slots(used_pct, full_at, width);
     let empty = width - filled;
 
     let filled_char = bar_cfg
@@ -271,7 +270,7 @@ mod tests {
         let result = render(&ctx, &CshipConfig::default()).unwrap();
         let empty_count: usize = result.chars().filter(|&c| c == '░').count();
         assert_eq!(
-            empty_count, DEFAULT_BAR_WIDTH as usize,
+            empty_count, DEFAULT_BAR_WIDTH,
             "all chars should be empty: {result:?}"
         );
         assert!(result.contains("0%"), "should show 0%: {result:?}");

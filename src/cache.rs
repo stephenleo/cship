@@ -15,9 +15,10 @@
 //! state file and TTL/backoff semantics.
 
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use crate::account::AccountProfile;
+use crate::clock::now_epoch;
 
 const PASSTHROUGH_TTL: Duration = Duration::from_secs(5);
 
@@ -84,13 +85,6 @@ pub(crate) fn iso8601_to_epoch(s: &str) -> Option<u64> {
     let days = era * 146097 + doe - 719468;
     let total = days * 86400 + hour * 3600 + min * 60 + sec;
     u64::try_from(total).ok()
-}
-
-fn now_epoch() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 // ── Account profile cache ────────────────────────────────────────────────────

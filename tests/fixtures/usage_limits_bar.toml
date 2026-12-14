@@ -1,0 +1,9 @@
+[cship]
+lines = ["$cship.usage_limits", "$cship.usage_limits.session $cship.usage_limits.weekly"]
+
+[cship.usage_limits]
+five_hour_format = "5h {bar} {pct}%"
+seven_day_format = "7d {bar} {pct}%"
+bar_width        = 3
+bar_filled_char  = "#"
+bar_empty_char   = "-"

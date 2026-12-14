@@ -1257,6 +1257,23 @@ fn test_usage_limits_stdin_renders_without_transcript_path() {
     );
 }
 
+/// Pins the exact `{bar}` output: 42% and 75% on a 3-slot bar floor to 1 and
+/// 2 filled slots, in the composite and in the per-window tokens.
+#[test]
+fn test_usage_limits_bar_placeholder_exact_output() {
+    let json = std::fs::read_to_string("tests/fixtures/sample_input_rate_limits.json").unwrap();
+    let output = cship()
+        .args(["--config", "tests/fixtures/usage_limits_bar.toml"])
+        .write_stdin(json)
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "5h #-- 42% | 7d ##- 75%\n5h #-- 42% 7d ##- 75%\n"
+    );
+}
+
 // ── Issue #222: a window absent from stdin rate_limits renders nothing ─────
 
 #[test]
