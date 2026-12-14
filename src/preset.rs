@@ -93,7 +93,7 @@ pub fn run(name: &str, output: Option<&Path>, force: bool) -> i32 {
         print!("{}", preset.toml);
         return 0;
     };
-    match write(preset, path, force, unix_now()) {
+    match write(preset, path, force, crate::clock::now_epoch()) {
         Ok(backup) => {
             println!("✓ Wrote preset {} to {}", preset.name, path.display());
             if let Some(backup) = backup {
@@ -106,13 +106,6 @@ pub fn run(name: &str, output: Option<&Path>, force: bool) -> i32 {
             1
         }
     }
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 /// Write `preset` to `path`. An existing file is only replaced with `force`,

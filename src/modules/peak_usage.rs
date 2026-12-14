@@ -25,10 +25,7 @@ pub fn render(_ctx: &Context, cfg: &CshipConfig) -> Option<String> {
         return None;
     }
 
-    let now_secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .ok()?
-        .as_secs();
+    let now_secs = crate::clock::try_now_epoch()?;
 
     if !is_peak_time(now_secs, pk_cfg) {
         return None;

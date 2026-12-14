@@ -59,7 +59,7 @@ pub fn run(codex_home: Option<&Path>) -> i32 {
         );
         return 1;
     };
-    match setup(&dir, unix_now()) {
+    match setup(&dir, crate::clock::now_epoch()) {
         Ok(report) => {
             print_report(&report);
             0
@@ -78,13 +78,6 @@ fn default_codex_home() -> Option<PathBuf> {
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
         .or_else(|| crate::platform::home_dir().map(|h| h.join(".codex")))
-}
-
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
 }
 
 fn print_report(report: &Report) {
