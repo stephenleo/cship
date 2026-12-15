@@ -167,6 +167,17 @@ codex mcp add cship -- cship codex-mcp
 
 Then enable **Custom status line** in Codex's `/experimental`, restart the TUI, and select **cship** in `/statusline`. Setup details and differences from Claude Code: **https://cship.dev/codex**
 
+## 🖥️ Claude Desktop app (experimental)
+
+The Claude Desktop Code tab has no terminal, so it doesn't show your `statusLine`. The `cship-desktop` plugin draws your cship output as a band above the prompt there instead, with the same config:
+
+```
+/plugin marketplace add stephenleo/cship
+/plugin install cship-desktop@cship
+```
+
+It needs `cship` installed (any method above) and a Claude Code version with [mods](https://code.claude.com/docs/en/plugins/mods/overview). In a terminal it draws nothing, since your `statusLine` is already there. Differences from the terminal: **https://cship.dev/faq#desktop-app**
+
 ## 🔍 Debugging
 
 Run `cship explain` to inspect what cship sees from Claude Code's context JSON. It helps when a module shows nothing or behaves unexpectedly.

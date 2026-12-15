@@ -12,6 +12,13 @@
       "description": "Install cship and set it as your Claude Code statusline with /cship:setup",
       "category": "productivity",
       "tags": ["statusline", "starship", "terminal"]
+    },
+    {
+      "name": "cship-desktop",
+      "source": "./plugin-desktop",
+      "description": "Draw your cship statusline above the prompt in the Claude Desktop Code tab and other surfaces without a terminal status line",
+      "category": "productivity",
+      "tags": ["statusline", "desktop"]
     }
   ]
 }
