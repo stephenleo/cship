@@ -176,7 +176,7 @@ The Claude Desktop Code tab has no terminal, so it doesn't show your `statusLine
 /plugin install cship-desktop@cship
 ```
 
-It needs `cship` installed (any method above) and a Claude Code version with [mods](https://code.claude.com/docs/en/plugins/mods/overview). In a terminal it draws nothing, since your `statusLine` is already there. Differences from the terminal: **https://cship.dev/faq#desktop-app**
+It needs `cship` on the app's `PATH` or where the installer or `cargo install` puts it (`~/.local/bin`, `~/.cargo/bin`), and a Claude Code version with [mods](https://code.claude.com/docs/en/plugins/mods/overview). In a terminal it draws nothing, since your `statusLine` is already there. Differences from the terminal: **https://cship.dev/faq#desktop-app**
 
 ## 🔍 Debugging
 
