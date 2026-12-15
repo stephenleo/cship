@@ -537,15 +537,21 @@ fn render_period(ctx: &Context, cfg: &CshipConfig, period: Period) -> Option<Str
     let epoch = resolve_epoch(window.resets_at_epoch, window.resets_at);
 
     let content = format_period_part(fmt, pct, epoch, window_secs, now, ul_cfg);
-    Some(crate::ansi::apply_style_with_threshold(
-        &content,
+    Some(apply_own_threshold(&content, pct, ul_cfg))
+}
+
+/// Apply threshold styling using the token's own percentage, for tokens that
+/// show a single number (`session`, `weekly`, and the per-model tokens).
+fn apply_own_threshold(content: &str, pct: f64, ul_cfg: &UsageLimitsConfig) -> String {
+    crate::ansi::apply_style_with_threshold(
+        content,
         Some(pct),
         ul_cfg.style.as_deref(),
         ul_cfg.warn_threshold,
         ul_cfg.warn_style.as_deref(),
         ul_cfg.critical_threshold,
         ul_cfg.critical_style.as_deref(),
-    ))
+    )
 }
 
 /// Render only the 5-hour (session) window, colored by its own utilization.
@@ -558,7 +564,8 @@ pub fn render_seven_day(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
     render_period(ctx, cfg, Period::SevenDay)
 }
 
-/// Render a single model's usage (opus, sonnet, cowork, or oauth).
+/// Render a single model's usage (opus, sonnet, cowork, or oauth), colored by
+/// that model's own utilization rather than `max(5h, 7d)`.
 fn render_model(
     ctx: &Context,
     cfg: &CshipConfig,
@@ -570,8 +577,9 @@ fn render_model(
     let data = resolve_data(ctx, cfg)?;
     let default_ul_cfg = UsageLimitsConfig::default();
     let ul_cfg = cfg.usage_limits.as_ref().unwrap_or(&default_ul_cfg);
-    let content = format_single_model(name, pct(&data), resets_at(&data), fmt(ul_cfg))?;
-    Some(apply_threshold(&content, &data, cfg))
+    let pct = pct(&data);
+    let content = format_single_model(name, pct, resets_at(&data), fmt(ul_cfg))?;
+    Some(apply_own_threshold(&content, pct?, ul_cfg))
 }
 
 /// Render only the opus 7-day usage.
@@ -661,7 +669,7 @@ pub fn render_scoped_model(ctx: &Context, cfg: &CshipConfig, key: &str) -> Optio
         &limit.resets_at,
         scoped_model_format(ul_cfg, key),
     )?;
-    Some(apply_threshold(&content, &data, cfg))
+    Some(apply_own_threshold(&content, limit.pct, ul_cfg))
 }
 
 /// Render only the Fable weekly limit.
