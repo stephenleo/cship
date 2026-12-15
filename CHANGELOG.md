@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Added
 - Added the `cship-desktop` plugin to the marketplace (`/plugin install cship-desktop@cship`): a Claude Code mod that draws your cship output as a band above the prompt where there is no terminal status line, such as the Claude Desktop Code tab. It passes the session's model, effort, context window, cost and transcript to `cship` the way a `statusLine` command gets them, so the same config applies. Nerd Font icons are left out, since the apps' fonts draw them as boxes. In a terminal it draws nothing and doesn't run `cship`
 
+### Changed
+- The per-model `usage_limits` tokens (`$cship.usage_limits.opus`, `.sonnet`, `.cowork`, `.oauth_apps`, `.fable` and `.model.<key>`) are now coloured by their own percentage, like `session` and `weekly`, instead of by `max(5h, 7d)`. A Fable limit at 95% now turns red while the 5h and 7d windows are low, and an idle Opus limit no longer turns red because the 5h window is high. `$cship.usage_limits`, the per-model breakdown and `extra_usage` keep `max(5h, 7d)` ([#241](https://github.com/stephenleo/cship/issues/241))
+
 ## [2.1.0] - 2026-12-13
 
 ### Added

@@ -2620,26 +2620,84 @@ fn test_render_fable_custom_format_and_model_formats() {
     assert!(out.starts_with("fable 18% left 82% resets 3d"), "{out}");
 }
 
-#[test]
-fn test_render_fable_threshold_styling_matches_opus() {
-    let _full = FullDataGuard::set(api_data_with_fable());
-    let (_dir, ctx) = ctx_with_transcript();
-    let cfg = CshipConfig {
+fn per_model_threshold_cfg() -> CshipConfig {
+    CshipConfig {
         usage_limits: Some(UsageLimitsConfig {
+            style: Some("green".into()),
             warn_threshold: Some(50.0),
             warn_style: Some("yellow".into()),
+            critical_threshold: Some(80.0),
+            critical_style: Some("bold red".into()),
             ..Default::default()
         }),
         ..Default::default()
+    }
+}
+
+/// #241: a per-model token is colored by its own percentage, not max(5h, 7d).
+#[test]
+fn test_per_model_tokens_critical_by_own_pct_with_low_windows() {
+    let mut data = UsageLimitsData {
+        five_hour_pct: 20.0,
+        seven_day_pct: 20.0,
+        seven_day_opus_pct: Some(96.0),
+        seven_day_sonnet_pct: Some(90.0),
+        seven_day_cowork_pct: Some(85.0),
+        seven_day_oauth_apps_pct: Some(81.0),
+        ..api_window_data()
     };
-    let fable = render_fable(&ctx, &cfg).unwrap();
-    let opus = render_opus(&ctx, &cfg).unwrap();
-    // Like opus, colored by max(5h, 7d) = 60% here.
-    assert!(
-        fable.contains("\x1b[33m") && fable.contains("fable 18%"),
-        "{fable:?}"
+    data.model_weekly_limits.insert(
+        "fable".into(),
+        crate::usage_limits::ModelWeeklyLimit {
+            pct: 95.0,
+            resets_at: None,
+        },
     );
-    assert!(opus.contains("\x1b[33m"), "{opus:?}");
+    let _full = FullDataGuard::set(data);
+    let (_dir, ctx) = ctx_with_transcript();
+    let cfg = per_model_threshold_cfg();
+    let red = |s: &str| format!("\x1b[1;31m{s}\x1b[0m");
+    assert_eq!(render_fable(&ctx, &cfg), Some(red("fable 95%")));
+    assert_eq!(
+        render_scoped_model(&ctx, &cfg, "fable"),
+        Some(red("fable 95%"))
+    );
+    assert_eq!(render_opus(&ctx, &cfg), Some(red("opus 96%")));
+    assert_eq!(render_sonnet(&ctx, &cfg), Some(red("sonnet 90%")));
+    assert_eq!(render_cowork(&ctx, &cfg), Some(red("cowork 85%")));
+    assert_eq!(render_oauth_apps(&ctx, &cfg), Some(red("oauth 81%")));
+}
+
+/// #241: a low per-model percentage keeps the base style even when the 5h
+/// window is critical; the combined segment still uses max(5h, 7d).
+#[test]
+fn test_per_model_tokens_base_style_by_own_pct_with_high_five_hour() {
+    let mut data = UsageLimitsData {
+        five_hour_pct: 90.0,
+        seven_day_opus_pct: Some(3.0),
+        ..api_data_with_fable()
+    };
+    data.model_weekly_limits.get_mut("fable").unwrap().resets_at = None;
+    let _full = FullDataGuard::set(data);
+    let (_dir, ctx) = ctx_with_transcript();
+    let cfg = per_model_threshold_cfg();
+    assert_eq!(
+        render_opus(&ctx, &cfg).as_deref(),
+        Some("\x1b[32mopus 3%\x1b[0m")
+    );
+    assert_eq!(
+        render_fable(&ctx, &cfg).as_deref(),
+        Some("\x1b[32mfable 18%\x1b[0m")
+    );
+    let lines = vec!["$cship.usage_limits.opus $cship.usage_limits.fable".to_string()];
+    assert_eq!(
+        crate::renderer::render(&lines, &ctx, &cfg),
+        "\x1b[32mopus 3%\x1b[0m \x1b[32mfable 18%\x1b[0m"
+    );
+    assert!(
+        render(&ctx, &cfg).unwrap().starts_with("\x1b[1;31m"),
+        "combined segment keeps max(5h, 7d)"
+    );
 }
 
 #[test]
