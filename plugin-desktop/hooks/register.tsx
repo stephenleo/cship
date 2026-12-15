@@ -4,20 +4,35 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 import type { Segment } from '../types'
 
 const lines = atom({ plugin: 'cship-desktop', key: 'lines' } as const, null)
-// The session exposes no effort getter: each main-loop request carries it.
-// Kept in state, not a variable, so a reload of the mod does not lose it.
+// The session exposes no effort or per-request token getter: each main-loop request
+// carries them. Kept in state, not variables, so a reload of the mod does not lose them.
 const effortLevel = atom({ plugin: 'cship-desktop', key: 'effort' } as const, null)
+const lastUsage = atom({ plugin: 'cship-desktop', key: 'usage' } as const, null)
 
 const BASIC = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
 
 const hex = (n: number | undefined) => (n ?? 0).toString(16).padStart(2, '0')
+
+// The xterm 256-colour palette: 16 basic colours, a 6x6x6 cube, then 24 greys.
+function palette(n: number): string | undefined {
+  if (n < 16) return BASIC[n % 8]
+  if (n < 232) {
+    const level = (v: number) => (v === 0 ? 0 : 55 + v * 40)
+    const c = n - 16
+
+    return `#${hex(level(Math.floor(c / 36)))}${hex(level(Math.floor(c / 6) % 6))}${hex(level(c % 6))}`
+  }
+  if (n < 256) return `#${hex(8 + (n - 232) * 10).repeat(3)}`
+
+  return undefined
+}
 
 // cship prints ANSI for a terminal; the desktop band draws styled Text instead.
 export function parseAnsi(raw: string): Segment[] {
   const text = raw
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     // Nerd Font icons live in Private Use Areas, which the app's fonts draw as boxes.
-    .replace(/[\uE000-\uF8FF\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}] ?/gu, '')
+    .replace(/[-\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}] ?/gu, '')
   const out: Segment[] = []
   let style: Omit<Segment, 'text'> = {}
   let last = 0
@@ -36,14 +51,18 @@ export function parseAnsi(raw: string): Segment[] {
       else if (c === 2) style = { ...style, dim: true }
       else if (c === 22) style = { ...style, bold: undefined, dim: undefined }
       else if (c === 39) style = { ...style, color: undefined }
-      else if (c >= 30 && c <= 37) style = { ...style, color: BASIC[c - 30] }
-      else if (c >= 90 && c <= 97) style = { ...style, color: BASIC[c - 90] }
-      else if (c === 38 && codes[i + 1] === 2) {
-        style = { ...style, color: `#${hex(codes[i + 2])}${hex(codes[i + 3])}${hex(codes[i + 4])}` }
-        i += 4
-      } else if ((c === 38 || c === 48 || c === 58) && codes[i + 1] === 5) i += 2
-      // Backgrounds and underline colours: the band draws foreground only.
-      else if ((c === 48 || c === 58) && codes[i + 1] === 2) i += 4
+      else if ((c >= 30 && c <= 37) || (c >= 90 && c <= 97)) style = { ...style, color: BASIC[c % 10] }
+      else if (c === 38 || c === 48 || c === 58) {
+        // Backgrounds (48) and underline colours (58) are skipped: the band draws foreground only.
+        const isForeground = c === 38
+        if (codes[i + 1] === 5) {
+          if (isForeground) style = { ...style, color: palette(codes[i + 2] ?? 0) }
+          i += 2
+        } else if (codes[i + 1] === 2) {
+          if (isForeground) style = { ...style, color: `#${hex(codes[i + 2])}${hex(codes[i + 3])}${hex(codes[i + 4])}` }
+          i += 4
+        }
+      }
     }
   }
   push(text.slice(last))
@@ -53,28 +72,106 @@ export function parseAnsi(raw: string): Segment[] {
 
 // claude-opus-5-5[1m] -> Opus 5.5, as the status line's display_name has it.
 export function displayName(id: string): string {
-  const [family, ...version] = id
+  const parts = id
     .replace(/\[.*\]$/, '')
     .replace(/^claude-/, '')
     .split('-')
     .filter(p => !/^\d{8}$/.test(p))
+  // Older ids put the version first: claude-3-5-sonnet.
+  const at = parts.findIndex(p => !/^\d+$/.test(p))
+  if (at === -1) return id
+  const family = parts[at] ?? ''
+  const version = at === 0 ? parts.slice(1) : parts.slice(0, at)
 
-  const name = family ? family.charAt(0).toUpperCase() + family.slice(1) : id
-
-  return [name, version.join('.')].filter(Boolean).join(' ')
+  return [family.charAt(0).toUpperCase() + family.slice(1), version.join('.')].filter(Boolean).join(' ')
 }
-
-const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, '').trim()
 
 let isRunning = false
 let isPending = false
 let ticker: Timer | undefined
-let hasWarned = false
+let lastProblem: string | undefined
+
+// Toast a problem once, until it changes.
+function warn($: EngineInterface, problem: string) {
+  if (problem !== lastProblem) $.ui.toast(`cship-desktop: ${problem}`)
+  lastProblem = problem
+}
+
+async function render($: EngineInterface): Promise<Segment[][] | null> {
+  // A terminal has cship's own status line: run it only for a surface that draws the band.
+  if (!(await $.session.surfaces()).some(s => s !== 'terminal')) return null
+
+  const [model, usage, info, cwd, root, id, version, effort, tokens, now, home, profile] = await Promise.all([
+    $.session.model(),
+    $.session.usage(),
+    $.session.info(),
+    $.session.cwd(),
+    $.session.root(),
+    $.session.id(),
+    $.session.version(),
+    read($, effortLevel),
+    read($, lastUsage),
+    $.clock.now(),
+    $.env.get('HOME'),
+    $.env.get('USERPROFILE'),
+  ])
+  const { percent, window } = usage.context
+  const limits = Object.fromEntries(
+    usage.rateLimits
+      .filter(l => l.kind === 'five_hour' || l.kind === 'seven_day')
+      .map(l => [
+        l.kind,
+        {
+          used_percentage: l.percentUsed,
+          ...(l.resetsAt ? { resets_at: Math.floor(Date.parse(l.resetsAt) / 1000) } : {}),
+        },
+      ]),
+  )
+  const input = {
+    cwd,
+    session_id: id,
+    transcript_path: info.transcriptPath,
+    version: version.version,
+    model: { id: model, display_name: displayName(model) },
+    ...(effort ? { effort: { level: effort } } : {}),
+    ...(info.agentType ? { agent: { name: info.agentType } } : {}),
+    workspace: { current_dir: cwd, project_dir: root },
+    cost: {
+      ...(usage.cost ? { total_cost_usd: usage.cost.usd } : {}),
+      total_duration_ms: now - usage.startedAt,
+    },
+    context_window: {
+      context_window_size: window,
+      ...(usage.context.tokens === undefined ? {} : { total_input_tokens: usage.context.tokens }),
+      ...(percent === undefined ? {} : { used_percentage: percent, remaining_percentage: 100 - percent }),
+      ...(tokens ? { current_usage: tokens } : {}),
+    },
+    ...(Object.keys(limits).length ? { rate_limits: limits } : {}),
+  }
+
+  // The app may not inherit the shell's PATH: fall back to where the installers put cship.
+  const userHome = info.platform === 'windows' ? (profile ?? home) : home
+  const installed = userHome && `${userHome}/.local/bin/cship${info.platform === 'windows' ? '.exe' : ''}`
+  const run = (bin: string) => $.process.run([bin], { stdin: JSON.stringify(input), timeoutMs: 10_000 })
+  let result
+  try {
+    result = await run('cship')
+  } catch (onPath) {
+    if (!installed) throw onPath
+    result = await run(installed)
+  }
+  if (result.exitCode !== 0 && !result.stdout.trim()) {
+    throw new Error(result.stderr.trim().split('\n')[0] || `cship exited with ${result.exitCode}`)
+  }
+  lastProblem = undefined
+
+  return result.stdout
+    .split('\n')
+    .map(parseAnsi)
+    .filter(row => row.some(s => s.text.trim() !== ''))
+}
 
 async function refresh($: EngineInterface): Promise<void> {
-  // A terminal has cship's own status line: run it only for a surface that draws the band.
-  if (!(await $.session.surfaces()).some(s => s !== 'terminal')) return
-
   if (isRunning) {
     isPending = true
     return
@@ -82,45 +179,11 @@ async function refresh($: EngineInterface): Promise<void> {
   isRunning = true
 
   try {
-    const [model, usage, info, cwd, id, effort] = await Promise.all([
-      $.session.model(),
-      $.session.usage(),
-      $.session.info(),
-      $.session.cwd(),
-      $.session.id(),
-      read($, effortLevel),
-    ])
-    const now = await $.clock.now()
-    const { percent, tokens, window } = usage.context
-    const input = {
-      cwd,
-      session_id: id,
-      transcript_path: info.transcriptPath,
-      model: { id: model, display_name: displayName(model) },
-      ...(effort ? { effort: { level: effort } } : {}),
-      workspace: { current_dir: cwd, project_dir: cwd },
-      cost: { total_cost_usd: usage.cost?.usd ?? 0, total_duration_ms: now - usage.startedAt },
-      context_window: {
-        context_window_size: window,
-        total_input_tokens: tokens ?? 0,
-        ...(percent === undefined ? {} : { used_percentage: percent, remaining_percentage: 100 - percent }),
-      },
-    }
-    // The app may not inherit the shell's PATH: fall back to where the installers put cship.
-    const home = info.configRoot?.replace(/[\\/]\.claude[\\/]?$/, '')
-    const installed = `${home}/.local/bin/cship${info.platform === 'windows' ? '.exe' : ''}`
-    const run = (bin: string) => $.process.run([bin], { stdin: JSON.stringify(input), timeoutMs: 10_000 })
-    const result = await run('cship').catch(() => run(installed)).catch(() => undefined)
-    if (!result) {
-      if (!hasWarned) $.ui.toast('cship-desktop: cship not found on PATH or in ~/.local/bin')
-      hasWarned = true
-      await update($, lines, () => null)
-      return
-    }
-    const { stdout } = result
-    const shown = stdout.split('\n').filter((l: string) => plain(l) !== '')
-
-    await update($, lines, () => shown.map(parseAnsi))
+    const rows = await render($)
+    await update($, lines, () => rows)
+  } catch (error) {
+    warn($, `could not run cship (${error instanceof Error ? error.message : String(error)})`)
+    await update($, lines, () => null)
   } finally {
     isRunning = false
     if (isPending) {
@@ -130,12 +193,32 @@ async function refresh($: EngineInterface): Promise<void> {
   }
 }
 
+async function refreshAfter<E, R>($: EngineInterface, e: E, next: (e: E) => Promise<R>): Promise<R> {
+  const result = await next(e)
+  void refresh($)
+
+  return result
+}
+
 export const register: Register = on => {
   on('turn.step', async function* ($, e, next) {
-    const level = e.effort
-    if (!e.agentId && typeof level === 'string') await update($, effortLevel, () => level)
+    const result = yield* next(e)
+    if (!e.agentId) {
+      // A model without effort sends none: clear the level rather than keep the last one.
+      const level = typeof e.effort === 'string' ? e.effort : null
+      await update($, effortLevel, () => level)
+      const { usage } = result
+      if (usage) {
+        await update($, lastUsage, () => ({
+          input_tokens: usage.input_tokens,
+          output_tokens: usage.output_tokens,
+          cache_creation_input_tokens: usage.cache_creation_input_tokens,
+          cache_read_input_tokens: usage.cache_read_input_tokens,
+        }))
+      }
+    }
 
-    return yield* next(e)
+    return result
   })
 
   on('session.start', async ($, e, next) => {
@@ -148,34 +231,11 @@ export const register: Register = on => {
     return result
   })
 
-  on('turn.complete', async ($, e, next) => {
-    const result = await next(e)
-    void refresh($)
-
-    return result
-  })
-
-  on('session.measure', async ($, e, next) => {
-    const result = await next(e)
-    void refresh($)
-
-    return result
-  })
-
+  on('turn.complete', refreshAfter)
+  on('session.measure', refreshAfter)
   // A phone joining a terminal session wants the band too.
-  on('session.attach', async ($, e, next) => {
-    const result = await next(e)
-    void refresh($)
-
-    return result
-  })
-
-  on('session.compact', async ($, e, next) => {
-    const result = await next(e)
-    void refresh($)
-
-    return result
-  })
+  on('session.attach', refreshAfter)
+  on('session.compact', refreshAfter)
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     // The terminal draws the real cship status line.

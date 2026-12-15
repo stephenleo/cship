@@ -194,9 +194,9 @@ Yes, experimentally. Codex's custom status line is behind its `/experimental` fl
 Yes, experimentally, with the `cship-desktop` plugin (`/plugin install cship-desktop@cship`). The Desktop Code tab has no terminal and doesn't show your `statusLine`, so the plugin runs `cship` with the session's model, effort, context window, cost and transcript, and draws the output as a band above the prompt. In a terminal it draws nothing. Differences from the terminal:
 
 - Nerd Font icons are left out, since the app's fonts draw them as boxes. Other symbols and emoji stay.
-- `$cship.effort` appears after the session's first model request: the app gives plugins the effort level only on its requests.
+- `$cship.effort` and the token counts of `$cship.context_window` appear after the session's first model request: the app gives plugins them only on its requests.
 - The context percentage counts against the model's full window, while recent Claude Code versions send the statusline a percentage of the auto-compact window, so the band can read lower than the terminal.
-- Modules whose data the app doesn't pass to plugins, such as `vim`, `agent` and the lines added or removed, render nothing.
+- Modules whose data the app doesn't pass to plugins, such as `vim` and the lines added or removed, render nothing.
 
 ---
 
