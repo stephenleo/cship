@@ -74,7 +74,7 @@ test('the timed refresh passes cship what a statusLine command gets', async ($, 
   expect(input.effort).toEqual({ level: 'high' })
   expect(input.workspace).toEqual({ current_dir: '/w/sub', project_dir: '/w' })
   expect(input.rate_limits).toEqual({ five_hour: { used_percentage: 11, resets_at: 1797329940 } })
-  expect(input.context_window.current_usage).toEqual({
+  expect(input.context_window.current_usage).toMatchObject({
     input_tokens: 3,
     output_tokens: 4,
     cache_creation_input_tokens: 6,

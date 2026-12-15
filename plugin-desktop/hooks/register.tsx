@@ -101,7 +101,7 @@ async function render($: EngineInterface): Promise<Segment[][] | null> {
   // A terminal has cship's own status line: run it only for a surface that draws the band.
   if (!(await $.session.surfaces()).some(s => s !== 'terminal')) return null
 
-  const [model, usage, info, cwd, root, id, version, effort, tokens, now, home, profile] = await Promise.all([
+  const [model, usage, info, cwd, root, id, version, effort, current, now] = await Promise.all([
     $.session.model(),
     $.session.usage(),
     $.session.info(),
@@ -112,10 +112,8 @@ async function render($: EngineInterface): Promise<Segment[][] | null> {
     read($, effortLevel),
     read($, lastUsage),
     $.clock.now(),
-    $.env.get('HOME'),
-    $.env.get('USERPROFILE'),
   ])
-  const { percent, window } = usage.context
+  const { percent, tokens, window } = usage.context
   const limits = Object.fromEntries(
     usage.rateLimits
       .filter(l => l.kind === 'five_hour' || l.kind === 'seven_day')
@@ -142,23 +140,23 @@ async function render($: EngineInterface): Promise<Segment[][] | null> {
     },
     context_window: {
       context_window_size: window,
-      ...(usage.context.tokens === undefined ? {} : { total_input_tokens: usage.context.tokens }),
+      ...(tokens === undefined ? {} : { total_input_tokens: tokens }),
       ...(percent === undefined ? {} : { used_percentage: percent, remaining_percentage: 100 - percent }),
-      ...(tokens ? { current_usage: tokens } : {}),
+      ...(current ? { current_usage: current } : {}),
     },
     ...(Object.keys(limits).length ? { rate_limits: limits } : {}),
   }
 
-  // The app may not inherit the shell's PATH: fall back to where the installers put cship.
-  const userHome = info.platform === 'windows' ? (profile ?? home) : home
-  const installed = userHome && `${userHome}/.local/bin/cship${info.platform === 'windows' ? '.exe' : ''}`
   const run = (bin: string) => $.process.run([bin], { stdin: JSON.stringify(input), timeoutMs: 10_000 })
   let result
   try {
     result = await run('cship')
   } catch (onPath) {
-    if (!installed) throw onPath
-    result = await run(installed)
+    // The app may not inherit the shell's PATH: fall back to where the installers put cship.
+    const isWindows = info.platform === 'windows'
+    const home = isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
+    if (!home) throw onPath
+    result = await run(`${home}/.local/bin/cship${isWindows ? '.exe' : ''}`)
   }
   if (result.exitCode !== 0 && !result.stdout.trim()) {
     throw new Error(result.stderr.trim().split('\n')[0] || `cship exited with ${result.exitCode}`)
@@ -207,15 +205,9 @@ export const register: Register = on => {
       // A model without effort sends none: clear the level rather than keep the last one.
       const level = typeof e.effort === 'string' ? e.effort : null
       await update($, effortLevel, () => level)
+      // cship reads its token fields and ignores the rest.
       const { usage } = result
-      if (usage) {
-        await update($, lastUsage, () => ({
-          input_tokens: usage.input_tokens,
-          output_tokens: usage.output_tokens,
-          cache_creation_input_tokens: usage.cache_creation_input_tokens,
-          cache_read_input_tokens: usage.cache_read_input_tokens,
-        }))
-      }
+      if (usage) await update($, lastUsage, () => usage)
     }
 
     return result
