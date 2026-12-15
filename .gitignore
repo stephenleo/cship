@@ -11,3 +11,4 @@ install_private.sh
 marketing/
 skills-lock.json
 .playwright-mcp/
+plugin-desktop/.claude-plugin/types/
