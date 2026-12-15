@@ -15,6 +15,16 @@ test('a 256-palette colour keeps its colour', async () => {
   expect(parseAnsi('\x1b[38;5;208mOpus\x1b[0m')).toEqual([{ text: 'Opus', color: '#ff8700' }])
 })
 
+test('bright colours keep their brightness', async () => {
+  expect(parseAnsi('\x1b[90mgit\x1b[0m \x1b[38;5;9m!\x1b[0m \x1b[38;5;1mx\x1b[0m')).toEqual([
+    { text: 'git', color: '#7f7f7f' },
+    { text: ' ' },
+    { text: '!', color: '#ff0000' },
+    { text: ' ' },
+    { text: 'x', color: 'red' },
+  ])
+})
+
 test('a background colour does not leak into the text style', async () => {
   expect(parseAnsi('\x1b[48;2;30;30;46;38;2;205;214;244mOpus\x1b[0m')).toEqual([{ text: 'Opus', color: '#cdd6f4' }])
 })
@@ -25,8 +35,9 @@ test('model ids read as the status line names them', async () => {
   expect(displayName('claude-3-5-sonnet-20241022')).toBe('Sonnet 3.5')
 })
 
-// A desktop session whose cship runs only from ~/.local/bin, as when the app lacks the shell's PATH.
-function desktopSession(on: On, sent: string[]) {
+// A desktop session whose cship runs only from `bin` (~/.local/bin by default), as when the
+// app lacks the shell's PATH. `pathError` is what running plain `cship` fails with.
+function desktopSession(on: On, sent: string[], bin = '/home/me/.local/bin/cship', pathError = 'not found') {
   on('session.surfaces', async () => ({ value: ['desktop'] }))
   on('session.model', async () => ({ value: 'claude-opus-5-5' }))
   on('session.usage', async () => ({
@@ -43,7 +54,8 @@ function desktopSession(on: On, sent: string[]) {
   on('session.version', async () => ({ value: { version: '2.1.345' } }))
   on('env.get', async (_$, e) => ({ value: e.name === 'HOME' ? '/home/me' : undefined }))
   on('process.run', async (_$, e) => {
-    if (e.argv[0] !== '/home/me/.local/bin/cship') throw new Error('not found')
+    if (e.argv[0] === 'cship') return { deny: pathError }
+    if (e.argv[0] !== bin) throw new Error('not found')
     sent.push(e.init?.stdin ?? '')
     return { value: { exitCode: 0, stdout: 'line\n', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -96,4 +108,30 @@ test('a model without effort clears the level', async ($, on) => {
   await clock.advance(60_000)
 
   expect(JSON.parse(sent.at(-1) ?? '{}').effort).toBeUndefined()
+})
+
+test('a cargo install is found in ~/.cargo/bin', async ($, on) => {
+  const clock = mock.clock(on)
+  const sent: string[] = []
+  desktopSession(on, sent, '/home/me/.cargo/bin/cship')
+
+  await $.session.start({ cwd: '/w/sub', surface: 'desktop', isInteractive: true })
+  await clock.advance(60_000)
+
+  expect(sent.length).toBeGreaterThan(0)
+})
+
+test('when no fallback runs, the toast names the PATH error', async ($, on) => {
+  const clock = mock.clock(on)
+  const toasts: string[] = []
+  desktopSession(on, [], '/nowhere/cship', 'timed out after 10000ms')
+  on('ui.toast', async (_$, e) => {
+    toasts.push(JSON.stringify(e))
+    return { value: undefined }
+  })
+
+  await $.session.start({ cwd: '/w/sub', surface: 'desktop', isInteractive: true })
+  await clock.advance(60_000)
+
+  expect(toasts.some(t => t.includes('timed out'))).toBe(true)
 })

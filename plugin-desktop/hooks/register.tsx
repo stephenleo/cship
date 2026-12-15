@@ -10,12 +10,16 @@ const effortLevel = atom({ plugin: 'cship-desktop', key: 'effort' } as const, nu
 const lastUsage = atom({ plugin: 'cship-desktop', key: 'usage' } as const, null)
 
 const BASIC = ['black', 'red', 'green', 'yellow', 'blue', 'magenta', 'cyan', 'white']
+// xterm's bright colours (SGR 90-97, palette 8-15). Named colours would draw them as the
+// plain ones, and bright black, the usual dim grey, would vanish on a dark theme.
+const BRIGHT = ['#7f7f7f', '#ff0000', '#00ff00', '#ffff00', '#5c5cff', '#ff00ff', '#00ffff', '#ffffff']
 
 const hex = (n: number | undefined) => (n ?? 0).toString(16).padStart(2, '0')
 
 // The xterm 256-colour palette: 16 basic colours, a 6x6x6 cube, then 24 greys.
 function palette(n: number): string | undefined {
-  if (n < 16) return BASIC[n % 8]
+  if (n < 8) return BASIC[n]
+  if (n < 16) return BRIGHT[n - 8]
   if (n < 232) {
     const level = (v: number) => (v === 0 ? 0 : 55 + v * 40)
     const c = n - 16
@@ -32,7 +36,7 @@ export function parseAnsi(raw: string): Segment[] {
   const text = raw
     .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
     // Nerd Font icons live in Private Use Areas, which the app's fonts draw as boxes.
-    .replace(/[-\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}] ?/gu, '')
+    .replace(/[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}] ?/gu, '')
   const out: Segment[] = []
   let style: Omit<Segment, 'text'> = {}
   let last = 0
@@ -51,7 +55,8 @@ export function parseAnsi(raw: string): Segment[] {
       else if (c === 2) style = { ...style, dim: true }
       else if (c === 22) style = { ...style, bold: undefined, dim: undefined }
       else if (c === 39) style = { ...style, color: undefined }
-      else if ((c >= 30 && c <= 37) || (c >= 90 && c <= 97)) style = { ...style, color: BASIC[c % 10] }
+      else if (c >= 30 && c <= 37) style = { ...style, color: BASIC[c - 30] }
+      else if (c >= 90 && c <= 97) style = { ...style, color: BRIGHT[c - 90] }
       else if (c === 38 || c === 48 || c === 58) {
         // Backgrounds (48) and underline colours (58) are skipped: the band draws foreground only.
         const isForeground = c === 38
@@ -152,11 +157,21 @@ async function render($: EngineInterface): Promise<Segment[][] | null> {
   try {
     result = await run('cship')
   } catch (onPath) {
-    // The app may not inherit the shell's PATH: fall back to where the installers put cship.
+    // The app may not inherit the shell's PATH: fall back to where the installers
+    // (~/.local/bin) and `cargo install` (~/.cargo/bin) put cship. If none runs, report
+    // the PATH error, which says more than a fallback's "not found" (a timeout, say).
     const isWindows = info.platform === 'windows'
     const home = isWindows ? await $.env.get('USERPROFILE') : await $.env.get('HOME')
-    if (!home) throw onPath
-    result = await run(`${home}/.local/bin/cship${isWindows ? '.exe' : ''}`)
+    const exe = `cship${isWindows ? '.exe' : ''}`
+    for (const dir of home ? ['.local/bin', '.cargo/bin'] : []) {
+      try {
+        result = await run(`${home}/${dir}/${exe}`)
+        break
+      } catch {
+        // try the next location
+      }
+    }
+    if (!result) throw onPath
   }
   if (result.exitCode !== 0 && !result.stdout.trim()) {
     throw new Error(result.stderr.trim().split('\n')[0] || `cship exited with ${result.exitCode}`)
