@@ -37,6 +37,14 @@ const DOCS: &[(&str, &str)] = &[
     ("docs/showcase.md", include_str!("../docs/showcase.md")),
 ];
 
+/// The `#[serde(alias = ...)]` keys in `src/config.rs`, with the field each
+/// one stands for. The docs say either spelling works, so examples may use
+/// both. `serde_aliases_match_config_rs` keeps this list complete.
+const SERDE_ALIASES: &[(&str, &str)] = &[
+    ("total_duration", "total_duration_ms"),
+    ("total_api_duration", "total_api_duration_ms"),
+];
+
 /// Where a block came from, for failure messages.
 struct Located<'a> {
     file: &'a str,
@@ -107,8 +115,15 @@ impl Schema {
     /// or `additionalProperties` for a free-form map such as `labels`.
     /// `Some(None)` means any value is allowed (`additionalProperties: true`).
     fn property<'a>(&'a self, schema: &'a Json, key: &str) -> Option<Option<&'a Json>> {
+        // schemars leaves serde aliases out of `properties`; look them up by
+        // their canonical name.
+        let canonical = SERDE_ALIASES
+            .iter()
+            .find(|(alias, _)| *alias == key)
+            .map_or(key, |(_, name)| *name);
         self.alternatives(schema).into_iter().find_map(|alt| {
-            if let Some(prop) = alt.get("properties").and_then(|p| p.get(key)) {
+            let props = alt.get("properties");
+            if let Some(prop) = props.and_then(|p| p.get(key).or_else(|| p.get(canonical))) {
                 return Some(Some(prop));
             }
             match alt.get("additionalProperties") {
@@ -279,6 +294,47 @@ fn every_docs_page_with_toml_is_checked() {
             );
         }
     }
+}
+
+#[test]
+fn serde_aliases_match_config_rs() {
+    let config = include_str!("config.rs");
+    let found: Vec<&str> = config
+        .split("#[serde(alias = \"")
+        .skip(1)
+        .map(|rest| &rest[..rest.find('"').unwrap()])
+        .collect();
+    let listed: Vec<&str> = SERDE_ALIASES.iter().map(|(alias, _)| *alias).collect();
+    assert_eq!(found, listed, "update SERDE_ALIASES to match src/config.rs");
+}
+
+#[test]
+fn checker_accepts_serde_aliases() {
+    let schema = Schema::new();
+    let block = "[cship.cost.total_duration]\nstyle = \"dim\"\n\n\
+                 [cship.cost.total_api_duration]\nstyle = \"dim\"\n";
+    assert!(problems(&schema, block).is_empty());
+}
+
+#[test]
+fn toml_fences_follow_commonmark() {
+    let doc = "```toml{2}\na = 1\n```\n\
+               ```TOML:line-numbers [cship.toml]\nb = 2\n```\n\
+               ~~~toml\nc = 3\n~~~\n\
+               1. Step\n   ```toml\n   d = 4\n   ```\n\
+               ````md\n```toml\nnot = \"a block\"\n```\n````\n\
+               ```tomlx\ne = 5\n```\n";
+    let blocks = toml_blocks_with_info(doc);
+    let bodies: Vec<&str> = blocks.iter().map(|b| b.body.as_str()).collect();
+    assert_eq!(bodies, ["a = 1\n", "b = 2\n", "c = 3\n", "d = 4\n"]);
+    assert_eq!(blocks[1].title.as_deref(), Some("cship.toml"));
+    assert_eq!(blocks[3].line, 11);
+}
+
+#[test]
+#[should_panic(expected = "unterminated")]
+fn unterminated_toml_fence_panics() {
+    toml_blocks_with_info("text\n```toml\na = 1\n");
 }
 
 #[test]

@@ -1316,6 +1316,7 @@ fn test_usage_limits_per_window_tokens_hide_window_absent_from_stdin() {
 
 #[test]
 fn test_usage_limits_composite_omits_window_absent_from_stdin() {
+    // "5h:" rather than "5h": the 7d countdown can contain "5h".
     let json =
         std::fs::read_to_string("tests/fixtures/sample_input_rate_limits_seven_day_only.json")
             .unwrap();
@@ -2026,30 +2027,37 @@ fn test_compactions_missing_transcript_renders_nothing() {
 
 // ── #242: complete docs examples render end to end ───────────────────────
 
-/// Every docs page with complete `[cship] lines = ...` examples. The per-key
-/// and per-token checks for all docs blocks live in `src/docs_examples.rs`.
-const DOCS_WITH_EXAMPLES: &[&str] = &[
-    "README.md",
-    "docs/configuration.md",
-    "docs/faq.md",
-    "docs/index.md",
-    "docs/passthrough.md",
-    "docs/showcase.md",
-];
+/// README.md and every docs page: the per-key and per-token checks for all
+/// docs blocks live in `src/docs_examples.rs`.
+fn docs_pages() -> Vec<std::path::PathBuf> {
+    let mut pages = vec![std::path::PathBuf::from("README.md")];
+    for entry in std::fs::read_dir("docs").unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|e| e == "md") {
+            pages.push(path);
+        }
+    }
+    pages.sort();
+    pages
+}
 
+/// Runs the binary on every complete docs example (`[cship] lines = ...`)
+/// and fails on a token the renderer doesn't know, which renders as nothing
+/// with an "unknown native module" warning on stderr.
 #[test]
-fn test_complete_docs_examples_render_without_unexpanded_tokens() {
+fn test_complete_docs_examples_render_every_token() {
     let json = std::fs::read_to_string("tests/fixtures/sample_input_full.json").unwrap();
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("cship.toml");
     let mut rendered = 0;
-    for file in DOCS_WITH_EXAMPLES {
-        let text = std::fs::read_to_string(file).unwrap();
+    for page in docs_pages() {
+        let file = page.display().to_string();
+        let text = std::fs::read_to_string(&page).unwrap();
         for (i, block) in doc_blocks::toml_blocks_with_info(&text)
             .into_iter()
             .enumerate()
         {
-            let doc: toml::Value = match toml::from_str(&block.body) {
+            let mut doc: toml::Value = match toml::from_str(&block.body) {
                 Ok(doc) => doc,
                 Err(e) => panic!("{file} block {}: not valid TOML: {e}", i + 1),
             };
@@ -2057,20 +2065,32 @@ fn test_complete_docs_examples_render_without_unexpanded_tokens() {
             if !block.is_cship_config() || !has_lines {
                 continue;
             }
+            // Keep usage_limits on stdin so no example reaches the usage API
+            // with a developer's real OAuth token.
+            let cship_table = doc["cship"].as_table_mut().unwrap();
+            let limits = cship_table
+                .entry("usage_limits")
+                .or_insert_with(|| toml::Value::Table(Default::default()));
+            limits
+                .as_table_mut()
+                .unwrap()
+                .insert("stdin_only".into(), toml::Value::Boolean(true));
             let label = format!("{file} block {} (line {})", i + 1, block.line);
-            std::fs::write(&config, &block.body).unwrap();
+            std::fs::write(&config, toml::to_string(&doc).unwrap()).unwrap();
             let output = cship()
+                .env("RUST_LOG", "warn")
                 .arg("--config")
                 .arg(&config)
                 .write_stdin(json.clone())
                 .output()
                 .unwrap();
             let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
             assert!(output.status.success(), "{label}: exit {:?}", output.status);
             assert!(!stdout.trim().is_empty(), "{label}: rendered nothing");
             assert!(
-                !stdout.contains("$cship."),
-                "{label}: unexpanded token in {stdout:?}"
+                !stderr.contains("unknown native module"),
+                "{label}: unknown token: {stderr}"
             );
             rendered += 1;
         }
