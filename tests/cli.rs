@@ -1278,6 +1278,8 @@ fn test_usage_limits_bar_placeholder_exact_output() {
 
 #[test]
 fn test_usage_limits_per_window_tokens_hide_window_absent_from_stdin() {
+    // The 5h label is matched as "5h:" because the 7d countdown to a
+    // far-future reset (e.g. "94937d15h") can itself contain "5h".
     let json =
         std::fs::read_to_string("tests/fixtures/sample_input_rate_limits_seven_day_only.json")
             .unwrap();
@@ -1292,7 +1294,7 @@ fn test_usage_limits_per_window_tokens_hide_window_absent_from_stdin() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        !stdout.contains("5h"),
+        !stdout.contains("5h:"),
         "5h token must be hidden: {stdout:?}"
     );
     assert!(!stdout.contains("0%"), "no placeholder 0%: {stdout:?}");
@@ -1324,7 +1326,7 @@ fn test_usage_limits_composite_omits_window_absent_from_stdin() {
     assert!(output.status.success());
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(
-        !stdout.contains("5h"),
+        !stdout.contains("5h:"),
         "5h half must be omitted: {stdout:?}"
     );
     assert!(!stdout.contains("0%"), "no placeholder 0%: {stdout:?}");
