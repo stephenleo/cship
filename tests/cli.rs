@@ -2,6 +2,10 @@ use assert_cmd::Command;
 use assert_cmd::cargo_bin_cmd;
 use predicates::prelude::*;
 
+#[allow(dead_code)]
+#[path = "../src/doc_blocks.rs"]
+mod doc_blocks;
+
 /// Every `cship` subprocess spawned by this test file gets an isolated
 /// `CLAUDE_CONFIG_DIR` (coordinator cache dir) and `CLAUDE_HOME` (credential
 /// root), each pointing at a fresh, never-reused path (unique per call via
@@ -2018,4 +2022,58 @@ fn test_compactions_missing_transcript_renders_nothing() {
         .assert()
         .success()
         .stdout("");
+}
+
+// ── #242: complete docs examples render end to end ───────────────────────
+
+/// Every docs page with complete `[cship] lines = ...` examples. The per-key
+/// and per-token checks for all docs blocks live in `src/docs_examples.rs`.
+const DOCS_WITH_EXAMPLES: &[&str] = &[
+    "README.md",
+    "docs/configuration.md",
+    "docs/faq.md",
+    "docs/index.md",
+    "docs/passthrough.md",
+    "docs/showcase.md",
+];
+
+#[test]
+fn test_complete_docs_examples_render_without_unexpanded_tokens() {
+    let json = std::fs::read_to_string("tests/fixtures/sample_input_full.json").unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("cship.toml");
+    let mut rendered = 0;
+    for file in DOCS_WITH_EXAMPLES {
+        let text = std::fs::read_to_string(file).unwrap();
+        for (i, block) in doc_blocks::toml_blocks_with_info(&text)
+            .into_iter()
+            .enumerate()
+        {
+            let doc: toml::Value = match toml::from_str(&block.body) {
+                Ok(doc) => doc,
+                Err(e) => panic!("{file} block {}: not valid TOML: {e}", i + 1),
+            };
+            let has_lines = doc.get("cship").and_then(|c| c.get("lines")).is_some();
+            if !block.is_cship_config() || !has_lines {
+                continue;
+            }
+            let label = format!("{file} block {} (line {})", i + 1, block.line);
+            std::fs::write(&config, &block.body).unwrap();
+            let output = cship()
+                .arg("--config")
+                .arg(&config)
+                .write_stdin(json.clone())
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(output.status.success(), "{label}: exit {:?}", output.status);
+            assert!(!stdout.trim().is_empty(), "{label}: rendered nothing");
+            assert!(
+                !stdout.contains("$cship."),
+                "{label}: unexpanded token in {stdout:?}"
+            );
+            rendered += 1;
+        }
+    }
+    assert!(rendered >= 15, "only {rendered} complete examples found");
 }

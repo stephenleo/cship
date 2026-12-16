@@ -221,17 +221,11 @@ fn sibling(path: &Path, suffix: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::doc_blocks::{lf, toml_blocks};
 
     const SAMPLE_INPUT: &str = include_str!("../tests/fixtures/sample_input_full.json");
     const SHOWCASE: &str = include_str!("../docs/showcase.md");
     const README: &str = include_str!("../README.md");
-
-    /// The TOML after the header comment block.
-    /// `text` with CRLF line endings turned into LF. Git on Windows checks
-    /// files out with CRLF, so docs and presets may use either.
-    fn lf(text: &str) -> String {
-        text.replace("\r\n", "\n")
-    }
 
     /// The TOML after the header comment block, with LF line endings.
     fn body(toml: &str) -> String {
@@ -242,15 +236,6 @@ mod tests {
             .map(str::len)
             .sum();
         toml[header_len..].to_string()
-    }
-
-    /// The contents of every ```` ```toml ```` block in `doc`, with LF line endings.
-    fn toml_blocks(doc: &str) -> Vec<String> {
-        lf(doc)
-            .split("```toml\n")
-            .skip(1)
-            .filter_map(|rest| rest.split_once("```").map(|(block, _)| block.to_string()))
-            .collect()
     }
 
     #[test]

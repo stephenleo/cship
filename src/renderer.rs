@@ -89,6 +89,19 @@ fn parse_line(line: &str) -> Vec<Token> {
     tokens
 }
 
+/// The `$cship.*` token names in `line`, as the renderer reads them. Lets the
+/// docs example tests check token names with the real tokenizer.
+#[cfg(test)]
+pub(crate) fn native_token_names(line: &str) -> Vec<String> {
+    parse_line(line)
+        .into_iter()
+        .filter_map(|token| match token {
+            Token::Native(name) => Some(name),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A rendered line segment: either styled (ANSI) text or a `$fill` placeholder
 /// whose width is computed once all text segments are known.
 #[derive(Debug, Clone, PartialEq)]
