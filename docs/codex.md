@@ -36,7 +36,7 @@ It adds the three settings shown below to `$CODEX_HOME/config.toml` (default `~/
 
 You can set the same thing in `~/.codex/config.toml` instead of using the menus:
 
-```toml
+```toml [~/.codex/config.toml]
 [features]
 tui_extensions_statusline = true
 
@@ -54,7 +54,7 @@ If the footer falls back to the built-in line, press **F2** in Codex to see the 
 
 Codex starts MCP servers with a small allowlisted environment (`HOME`, `PATH`, `USER`, `LANG`, `TERM`, `TZ` and a few others). Variables exported in your shell, such as `RUST_LOG`, `CSHIP_ACCOUNT`, `STARSHIP_CONFIG` or `XDG_CACHE_HOME`, do **not** reach cship unless you pass them in the server entry. Set a fixed value with `env`, or forward a variable from Codex's own environment with `env_vars`:
 
-```toml
+```toml [~/.codex/config.toml]
 [mcp_servers.cship]
 command = "cship"
 args = ["codex-mcp"]

@@ -18,6 +18,10 @@ pub mod clock;
 pub mod codex;
 pub mod config;
 pub mod context;
+#[cfg(test)]
+mod doc_blocks;
+#[cfg(test)]
+mod docs_examples;
 pub mod explain;
 pub mod format;
 pub mod modules;
