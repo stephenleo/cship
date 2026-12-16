@@ -1222,7 +1222,9 @@ fn test_render_omits_seven_day_when_absent() {
     let cfg = five_hour_cfg();
     let out = render(&ctx, &cfg).unwrap();
     assert!(out.contains("5h 40%"), "5h segment should remain: {out:?}");
-    assert!(!out.contains("7d"), "7d segment should be hidden: {out:?}");
+    // Match the segment label with its trailing space: the 5h countdown to a
+    // far-future reset (e.g. "94937d16h") can itself contain "7d".
+    assert!(!out.contains("7d "), "7d segment should be hidden: {out:?}");
     assert!(render_seven_day(&ctx, &cfg).is_none());
     assert!(render_five_hour(&ctx, &cfg).unwrap().contains("5h 40%"));
 }
