@@ -208,7 +208,7 @@ style = "green"
 warn_threshold = 500
 warn_style = "yellow"
 
-[cship.cost.total_duration_ms]
+[cship.cost.total_duration]
 warn_threshold = 30000.0   # 30s, compared in raw ms
 warn_style = "yellow"
 ```
