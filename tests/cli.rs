@@ -2097,3 +2097,51 @@ fn test_complete_docs_examples_render_every_token() {
     }
     assert!(rendered >= 15, "only {rendered} complete examples found");
 }
+
+/// `cargo binstall cship` downloads the release asset named by
+/// `[package.metadata.binstall]` in `Cargo.toml`. Expand its `pkg-url` for
+/// every target the release workflow builds and check it names the asset that
+/// workflow uploads (`cship-<target>`, plus `.exe` on Windows) under the `v`
+/// tag, so a rename on either side can't silently send binstall to a 404.
+#[test]
+fn binstall_metadata_matches_release_assets() {
+    let manifest: toml::Value =
+        toml::from_str(&std::fs::read_to_string("Cargo.toml").unwrap()).unwrap();
+    let binstall = manifest["package"]
+        .get("metadata")
+        .and_then(|m| m.get("binstall"))
+        .expect("Cargo.toml has no [package.metadata.binstall]");
+    assert_eq!(binstall["pkg-fmt"].as_str(), Some("bin"));
+    let pkg_url = binstall["pkg-url"].as_str().unwrap();
+    let repo = manifest["package"]["repository"].as_str().unwrap();
+    let version = manifest["package"]["version"].as_str().unwrap();
+
+    let workflow = std::fs::read_to_string(".github/workflows/release.yml").unwrap();
+    assert!(
+        workflow.contains("- 'v*'"),
+        "release tags are no longer v<version>"
+    );
+    assert!(workflow.contains(r#""cship-${{ matrix.target }}${EXT}""#));
+    let targets: Vec<&str> = workflow
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("- target: "))
+        .collect();
+    assert!(targets.len() >= 6, "found targets: {targets:?}");
+
+    for target in targets {
+        let ext = if target.contains("windows") {
+            ".exe"
+        } else {
+            ""
+        };
+        let url = pkg_url
+            .replace("{ repo }", repo)
+            .replace("{ version }", version)
+            .replace("{ target }", target)
+            .replace("{ binary-ext }", ext);
+        assert_eq!(
+            url,
+            format!("{repo}/releases/download/v{version}/cship-{target}{ext}")
+        );
+    }
+}

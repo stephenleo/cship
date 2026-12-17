@@ -13,6 +13,12 @@ categories    = ["command-line-utilities"]
 readme        = "README.md"
 exclude       = [".github/"]
 
+# `cargo binstall cship` downloads the prebuilt binary from the GitHub release
+# instead of compiling. Asset names come from .github/workflows/release.yml.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/cship-{ target }{ binary-ext }"
+pkg-fmt = "bin"
+
 [dependencies]
 clap               = { version = "4.5", features = ["derive"] }
 serde              = { version = "1", features = ["derive"] }

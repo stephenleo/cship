@@ -104,6 +104,8 @@ Requires the Rust toolchain.
 cargo install cship
 ```
 
+With [cargo-binstall](https://github.com/cargo-bins/cargo-binstall) installed, `cargo binstall cship` is faster: it downloads the prebuilt release binary for your platform instead of compiling, into the same `~/.cargo/bin`.
+
 After installing with `cargo` on **macOS / Linux**, wire the statusline manually in `~/.claude/settings.json`:
 
 ```json
