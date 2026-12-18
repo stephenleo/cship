@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: cship docs
+    url: https://cship.dev
+    about: Install steps, the configuration reference and the showcase.
+  - name: FAQ
+    url: https://cship.dev/faq
+    about: Answers to common questions, including how to debug your config.

@@ -378,9 +378,11 @@ critical_style     = "bold fg:#f7768e"
 
 Have a beautiful CShip setup? Share it with the community!
 
-Open a pull request to [stephenleo/cship](https://github.com/stephenleo/cship) adding your config to this page.
+The quickest way is the **[Share your statusline](https://github.com/stephenleo/cship/issues/new?template=showcase.yml)** form. It asks for a screenshot, your config, your terminal and your font. We may pick entries for this page or turn them into a built-in preset.
 
-Include:
+You can also open a pull request to [stephenleo/cship](https://github.com/stephenleo/cship) that adds your config to this page.
+
+In the pull request, include:
 - A screenshot or GIF of your statusline in action
 - Your full annotated `cship.toml`
 - A short description of the design choices

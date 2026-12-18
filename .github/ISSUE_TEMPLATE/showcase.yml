@@ -1,0 +1,53 @@
+name: Share your statusline
+description: Show off your cship setup so others can try it.
+title: "[Showcase] "
+labels: ["showcase"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        We'd love to see your statusline! Maintainers may pick entries for the [showcase page](https://cship.dev/showcase) or turn them into a built-in preset.
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot
+      description: Drag and drop a screenshot or GIF of your statusline here.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Your cship.toml
+      description: The full config, so others can copy it. Remove anything private first.
+      render: toml
+    validations:
+      required: true
+  - type: textarea
+    id: starship
+    attributes:
+      label: Starship config (optional)
+      description: If you use `$starship_prompt` or Starship passthrough modules, the matching `starship.toml` or the Starship preset you started from.
+      render: toml
+    validations:
+      required: false
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal
+      placeholder: Ghostty, iTerm2, WezTerm, Windows Terminal ...
+    validations:
+      required: true
+  - type: input
+    id: font
+    attributes:
+      label: Font
+      placeholder: JetBrainsMono Nerd Font
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: About your setup (optional)
+      description: A few words on the design choices, colors or anything you're proud of.
+    validations:
+      required: false

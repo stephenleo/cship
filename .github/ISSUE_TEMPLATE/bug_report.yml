@@ -1,0 +1,102 @@
+name: Bug report
+description: Something in cship doesn't work or renders wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! The details below help us reproduce it quickly.
+        The [FAQ](https://cship.dev/faq) covers many common setup problems, so check it first if you haven't yet.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Tell us what you expected to see and what you saw instead. A screenshot helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: How can we make it happen on our side?
+      placeholder: |
+        1. Set this in cship.toml ...
+        2. Start a session ...
+        3. The statusline shows ...
+    validations:
+      required: false
+  - type: input
+    id: version
+    attributes:
+      label: cship version
+      description: The output of `cship --version`.
+      placeholder: cship 2.1.0
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: macOS 15, Ubuntu 24.04, Windows 11, WSL2 ...
+    validations:
+      required: true
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal
+      description: Your terminal app, and the font if the problem is about icons or glyphs.
+      placeholder: iTerm2, Ghostty, Windows Terminal, VS Code ...
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where do you run cship?
+      multiple: true
+      options:
+        - Claude Code (terminal)
+        - Codex CLI
+        - Claude Desktop (cship-desktop plugin)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: host-version
+    attributes:
+      label: Claude Code or Codex version
+      description: The output of `claude --version` or `codex --version`.
+    validations:
+      required: false
+  - type: textarea
+    id: config
+    attributes:
+      label: Relevant cship.toml section
+      description: The part of your config for the module that misbehaves, plus the `lines` or `format` that uses it.
+      render: toml
+    validations:
+      required: true
+  - type: textarea
+    id: explain
+    attributes:
+      label: cship explain output
+      description: Run `cship explain` and paste the output. It shows which config was loaded and what each module renders.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: stdin
+    attributes:
+      label: Session JSON from stdin (optional)
+      description: |
+        If you can, share the JSON your host pipes to cship. In Claude Code, one way is to set your statusline command to `tee /tmp/cship-stdin.json | cship` for one session, then copy that file.
+        Please remove anything private first, such as paths, project names or session IDs.
+      render: json
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Logs from a render with `RUST_LOG=warn` set, links, or other context.
+    validations:
+      required: false
