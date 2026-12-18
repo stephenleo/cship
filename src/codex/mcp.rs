@@ -7,11 +7,12 @@
 //! `application/json` text resource holding the UI tree.
 //!
 //! Codex before 0.175.0 stops polling after a single error or a read slower
-//! than one second; later releases allow 5 seconds per read and retry twice
-//! before stopping. Either way `resources/read` never returns a JSON-RPC error
-//! for render problems. Rendering
-//! runs on a worker thread with a deadline; if it misses the deadline (for
-//! example a cold Starship passthrough), the last good tree is returned instead.
+//! than one second; later releases allow 5 seconds per read and retry a
+//! timed-out or rejected read twice before stopping. Either way
+//! `resources/read` never returns a JSON-RPC error for render problems.
+//! Rendering runs on a worker thread with a deadline; if it misses the deadline
+//! (for example a cold Starship passthrough), the last good tree is returned
+//! instead.
 //! At most one render runs at a time. One that is still running after
 //! [`STUCK_AFTER`] (a hung subprocess) is abandoned so the footer can recover.
 //! A fresh thread per render also keeps per-render thread-local memos

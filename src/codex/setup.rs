@@ -19,9 +19,9 @@
 //! releases (from 0.171.0) need the `features` flag, which their
 //! `/experimental` menu does not always persist, and writing it is harmless on
 //! newer ones, so setup adds it for every version. Editing goes through
-//! `toml_edit`, so the user's comments, ordering and formatting survive, existing tables are
-//! extended rather than duplicated, and inline tables or dotted keys are
-//! handled. A user's existing values, including a different
+//! `toml_edit`, so the user's comments, ordering and formatting survive,
+//! existing tables are extended rather than duplicated, and inline tables or
+//! dotted keys are handled. A user's existing values, including a different
 //! `status_line_provider` or an `mcp_servers.cship` that runs another binary,
 //! are never overwritten; they are reported as warnings instead. The original
 //! file is backed up before the first change. The installers call this after

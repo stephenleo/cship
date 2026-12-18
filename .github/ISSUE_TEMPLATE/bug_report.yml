@@ -71,7 +71,7 @@ body:
     id: config
     attributes:
       label: Relevant cship.toml section
-      description: The part of your config for the module that misbehaves, plus the `lines` or `format` that uses it.
+      description: The part of your config for the module that misbehaves, plus the `lines` or `format` that uses it. Write `none` if you use the default config.
       render: toml
     validations:
       required: true
