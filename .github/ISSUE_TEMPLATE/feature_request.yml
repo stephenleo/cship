@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest something new to show in the statusline, or a better way to configure it.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! Please check the [configuration docs](https://cship.dev/configuration) first, since cship may already support it.
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like to see in the statusline?
+      description: Describe what it should show and when. A mockup or sketch is welcome.
+    validations:
+      required: true
+  - type: textarea
+    id: data-source
+    attributes:
+      label: Where does the data come from?
+      description: |
+        For example a field in the session JSON from Claude Code or Codex, the transcript file, the usage API, git, or a Starship module.
+        Say "not sure" if you don't know.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help you?
+      description: What problem does it solve in your day to day use?
+    validations:
+      required: false
+  - type: textarea
+    id: config-idea
+    attributes:
+      label: How might the config look? (optional)
+      description: A sketch of the `cship.toml` you have in mind.
+      render: toml
+    validations:
+      required: false
