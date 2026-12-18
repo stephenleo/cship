@@ -6,8 +6,10 @@
 //! URI with the thread snapshot in `params._meta`, and expects one
 //! `application/json` text resource holding the UI tree.
 //!
-//! Codex stops polling after a single error or a read slower than one second, so
-//! `resources/read` never returns a JSON-RPC error for render problems. Rendering
+//! Codex before 0.175.0 stops polling after a single error or a read slower
+//! than one second; later releases allow 5 seconds per read and retry twice
+//! before stopping. Either way `resources/read` never returns a JSON-RPC error
+//! for render problems. Rendering
 //! runs on a worker thread with a deadline; if it misses the deadline (for
 //! example a cold Starship passthrough), the last good tree is returned instead.
 //! At most one render runs at a time. One that is still running after
@@ -30,7 +32,10 @@ pub(crate) const RESOURCE_URI: &str = "ui://cship/footer";
 const TOOL_NAME: &str = "statusline";
 const STATE_META_KEY: &str = "com.openai/codex-statusline-state";
 const DEFAULT_PROTOCOL_VERSION: &str = "2025-06-18";
-/// Leaves headroom under Codex's 1 second read budget for I/O and JSON work.
+/// Leaves headroom under the 1 second read budget of Codex before 0.175.0 for
+/// I/O and JSON work. Later releases allow 5 seconds per read, but they poll
+/// again one second after each completed read, so a render that finishes
+/// within this deadline keeps the footer current.
 const RENDER_DEADLINE: Duration = Duration::from_millis(800);
 /// A render still running after this long is treated as hung and abandoned.
 const STUCK_AFTER: Duration = Duration::from_secs(10);
@@ -462,6 +467,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         panic!("render never finished");
+    }
+
+    #[test]
+    fn test_render_deadline_fits_oldest_codex_read_budget() {
+        // Codex before 0.175.0 stops polling after one read slower than 1 s,
+        // so the deadline must leave room for I/O and JSON work under it.
+        assert!(RENDER_DEADLINE < Duration::from_secs(1));
+        assert!(RENDER_DEADLINE < STUCK_AFTER);
     }
 
     #[test]

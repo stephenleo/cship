@@ -36,7 +36,7 @@ To try a different look, `cship preset --list` names the built-in configs and `c
 | Config format | TOML in Starship syntax (`cship.toml`, or `[cship]` sections in `starship.toml`) | JSON, edited in a TUI | TOML, edited in a TUI | JSON | JSON |
 | Runtime needed to render | None (native Rust binary) | Node.js or Bun | None (native Rust binary) | Node.js 18+ | Node.js 22.18+ |
 | Reuses Starship modules | Yes: any module (`$git_branch`, `$python`, ...) or the whole prompt | Not documented | Not documented | Not documented | Not documented |
-| Codex CLI status line | Yes (experimental) | Not documented | Not documented | Not documented | Not documented |
+| Codex CLI status line | Yes | Not documented | Not documented | Not documented | Not documented |
 | Usage limits | 5h and 7d windows, 7-day per-model breakdown, extra usage | 5h and weekly, weekly per-model, extra usage, forecasts | 5h and weekly, with pace | 5h and weekly, with pace | Subscriber rate limits with reset time |
 | Inspect what it renders | `cship explain` | Live preview in its TUI | `ccline preview` | `CLAUDE_POWERLINE_DEBUG=1` | `/hud` replays the last render |
 
@@ -159,7 +159,7 @@ Everything in the [Claude Code status line documentation](https://code.claude.co
 
 Full configuration reference: **https://cship.dev**
 
-## 🤖 Codex CLI (experimental)
+## 🤖 Codex CLI
 
 cship can also render in the [Codex CLI](https://github.com/openai/codex) footer, using the same config. Register it as an MCP status line provider:
 
@@ -167,7 +167,7 @@ cship can also render in the [Codex CLI](https://github.com/openai/codex) footer
 codex mcp add cship -- cship codex-mcp
 ```
 
-Then enable **Custom status line** in Codex's `/experimental`, restart the TUI, and select **cship** in `/statusline`. Setup details and differences from Claude Code: **https://cship.dev/codex**
+Then select **cship** in `/statusline`. On Codex before 0.178.0, first enable **Custom status line** in `/experimental` and restart the TUI. Setup details and differences from Claude Code: **https://cship.dev/codex**
 
 ## 🖥️ Claude Desktop app (experimental)
 

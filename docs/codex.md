@@ -1,9 +1,9 @@
-# Codex CLI (experimental)
+# Codex CLI
 
 cship can render its statusline in the footer of [Codex CLI](https://github.com/openai/codex) as well as Claude Code. The same `cship.toml` / `starship.toml` config drives both.
 
-::: warning Experimental on both sides
-Custom status lines are behind an experimental flag in Codex (first shipped in `rust-v0.171.0`). The protocol may change between Codex releases, and cship's support will follow it.
+::: info Codex versions
+Custom status lines first shipped in Codex `rust-v0.171.0` behind an experimental flag. Since `rust-v0.178.0` they are stable and turned on by default, so only older Codex releases need the flag. Codex keeps extending the status line protocol, and cship's support follows it.
 :::
 
 ## Setup
@@ -31,10 +31,10 @@ It adds the three settings shown below to `$CODEX_HOME/config.toml` (default `~/
    codex mcp add cship -- cship --config /absolute/path/to/cship.toml codex-mcp
    ```
 
-3. In Codex, open `/experimental`, enable **Custom status line**, then restart the TUI. If the setting doesn't persist, use the `config.toml` form below.
+3. On Codex before 0.178.0 only: open `/experimental`, enable **Custom status line**, then restart the TUI. If the setting doesn't persist, use the `config.toml` form below. Codex 0.178.0 and later turn custom status lines on by default and no longer list them in `/experimental`.
 4. Start a new conversation, open `/statusline`, choose **Choose a status line provider**, and select **cship**.
 
-You can set the same thing in `~/.codex/config.toml` instead of using the menus:
+You can set the same thing in `~/.codex/config.toml` instead of using the menus. The `[features]` entry is only needed before Codex 0.178.0 and does no harm on later releases; setting it to `false` turns custom status lines off on any release.
 
 ```toml [~/.codex/config.toml]
 [features]
@@ -94,8 +94,8 @@ Config is reloaded on every read, so edits to `cship.toml` show up without resta
 - **Not available:** `$cship.vim`, `$cship.agent`, `$cship.output_style`, `$cship.workspace.project_dir`, the `$cship.cost` duration and line-count sub-fields, the `cache_*` fields of `$cship.context_window.current_usage` and `$cship.context_window.exceeds_200k` have no Codex equivalent and render nothing. `$cship.transcript_path` shows cship's internal per-thread cache path. `$cship.account` only works through the [`CSHIP_ACCOUNT`](/faq#account-setup) environment variable, since the Claude keychain login describes a different account.
 - **Usage limits** come only from the Codex snapshot. The Anthropic OAuth lookup that fills per-model limits in Claude Code is skipped, so `[cship.usage_limits] stdin_only` makes no difference here.
 - **Usage limits and cost depend on your Codex plan.** cship shows only 5h and 7d windows. Free plans report a single 30-day window, so the `usage_limits` segment stays hidden. Cost is reported only on Business and Enterprise plans, so `$cship.cost` stays empty on other plans.
-- **Read budget.** Codex allows one second per read, and an error or timeout stops polling. cship gives each render 800 ms and returns the last good footer if it runs over (for example, a slow Starship module on first run). A render still running after 10 seconds (say, `git` on a stalled network drive) is abandoned so the footer can recover. Starship results are cached for 5 seconds per thread under `~/.cache/cship/codex/` (or `$XDG_CACHE_HOME/cship/codex/` when forwarded through `env_vars`); cache files untouched for 7 days are removed when the server starts.
+- **Read budget.** Codex 0.175.0 and later give each read 5 seconds and retry a read that times out or returns an error twice, after 1 and 2 seconds, before polling stops. Older releases allow one second per read, and a single error or timeout stops polling. cship gives each render 800 ms and returns the last good footer if it runs over (for example, a slow Starship module on first run). That keeps older releases polling, and on newer ones it keeps the footer in step with Codex's one-second refresh. A render still running after 10 seconds (say, `git` on a stalled network drive) is abandoned so the footer can recover. Starship results are cached for 5 seconds per thread under `~/.cache/cship/codex/` (or `$XDG_CACHE_HOME/cship/codex/` when forwarded through `env_vars`); cache files untouched for 7 days are removed when the server starts.
 
 ## Known Codex issues
 
-- [openai/codex#62629](https://github.com/openai/codex/issues/62629): polling can stop after a read timeout. Reselect the provider in `/statusline` to restart it.
+- [openai/codex#62629](https://github.com/openai/codex/issues/62629): on Codex before 0.175.0, polling stops after a single read timeout. Reselect the provider in `/statusline` to restart it, or update Codex. Codex 0.175.0 retries failed reads ([openai/codex#65580](https://github.com/openai/codex/pull/65580)).

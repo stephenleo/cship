@@ -4,10 +4,11 @@
 //! `params._meta["com.openai/codex-statusline-state"]`. The shape follows the
 //! `statusline.d.ts` reference shipped with Codex's `create-statusline` skill.
 //!
-//! The feature is experimental, so parsing is lenient field by field: every
-//! field is optional, numbers are read as `f64`, and a field with an unexpected
-//! type is dropped (with a warning) instead of failing the whole snapshot. One
-//! odd field therefore blanks only the modules that read it.
+//! The snapshot shape still changes between Codex releases, so parsing is
+//! lenient field by field: every field is optional, numbers are read as `f64`,
+//! and a field with an unexpected type is dropped (with a warning) instead of
+//! failing the whole snapshot. One odd field therefore blanks only the modules
+//! that read it.
 
 use serde::Deserialize;
 use serde::de::{DeserializeOwned, Deserializer};
