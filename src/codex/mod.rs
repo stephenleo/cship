@@ -1,6 +1,6 @@
 //! Codex CLI support: `cship codex-mcp`.
 //!
-//! Codex's experimental custom status line talks to a stdio MCP server instead
+//! Codex's custom status line talks to a stdio MCP server instead
 //! of piping JSON to a command. This module adapts cship to that contract
 //! without touching the module interface:
 //!
@@ -11,8 +11,8 @@
 //!
 //! Everything Codex-specific lives here so protocol changes stay contained.
 //! Only [`run`] and [`setup`] (`cship codex-setup`) are public: the snapshot
-//! and UI-tree shapes follow an experimental protocol and are not part of
-//! cship's API.
+//! and UI-tree shapes follow Codex's protocol, which still gains new fields
+//! and elements, and are not part of cship's API.
 
 mod log;
 mod mcp;

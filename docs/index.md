@@ -51,7 +51,7 @@ Then open a new Claude Code session. The installer adds the cship `statusLine` t
 | Config format | TOML in Starship syntax (`cship.toml`, or `[cship]` sections in `starship.toml`) | JSON, edited in a TUI | TOML, edited in a TUI | JSON | JSON |
 | Runtime needed to render | None (native Rust binary) | Node.js or Bun | None (native Rust binary) | Node.js 18+ | Node.js 22.18+ |
 | Reuses Starship modules | Yes: any module (`$git_branch`, `$python`, ...) or the whole prompt | Not documented | Not documented | Not documented | Not documented |
-| Codex CLI status line | Yes ([experimental](/codex)) | Not documented | Not documented | Not documented | Not documented |
+| Codex CLI status line | Yes ([setup](/codex)) | Not documented | Not documented | Not documented | Not documented |
 | Usage limits | 5h and 7d windows, 7-day per-model breakdown, extra usage | 5h and weekly, weekly per-model, extra usage, forecasts | 5h and weekly, with pace | 5h and weekly, with pace | Subscriber rate limits with reset time |
 | Inspect what it renders | [`cship explain`](#debugging) | Live preview in its TUI | `ccline preview` | `CLAUDE_POWERLINE_DEBUG=1` | `/hud` replays the last render |
 

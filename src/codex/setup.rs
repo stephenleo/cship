@@ -15,9 +15,11 @@
 //! status_line_provider = { server = "cship", tool = "statusline" }
 //! ```
 //!
-//! Writing the file directly (rather than relying on Codex's `/experimental`
-//! menu) is the setup that persists reliably. Editing goes through `toml_edit`,
-//! so the user's comments, ordering and formatting survive, existing tables are
+//! Codex 0.178.0 and later turn custom status lines on by default. Older
+//! releases (from 0.171.0) need the `features` flag, which their
+//! `/experimental` menu does not always persist, and writing it is harmless on
+//! newer ones, so setup adds it for every version. Editing goes through
+//! `toml_edit`, so the user's comments, ordering and formatting survive, existing tables are
 //! extended rather than duplicated, and inline tables or dotted keys are
 //! handled. A user's existing values, including a different
 //! `status_line_provider` or an `mcp_servers.cship` that runs another binary,
@@ -200,7 +202,7 @@ fn merge(doc: &mut DocumentMut, report: &mut Report) -> Result<(), String> {
         }
         Some(true) => report.kept.push(format!("features.{FEATURE_KEY} (already true)")),
         _ => report.warnings.push(format!(
-            "features.{FEATURE_KEY} is set but not true; enable \"Custom status line\" in Codex's /experimental"
+            "features.{FEATURE_KEY} is set but not true, which turns custom status lines off on every Codex release; set it to true"
         )),
     }
 
@@ -324,7 +326,16 @@ mod tests {
                 .iter()
                 .any(|w| w.contains("another provider"))
         );
-        assert!(report.warnings.iter().any(|w| w.contains("not true")));
+        let feature = report
+            .warnings
+            .iter()
+            .find(|w| w.contains("not true"))
+            .expect("feature warning");
+        assert!(feature.contains("set it to true"), "{feature}");
+        assert!(
+            !feature.contains("/experimental"),
+            "Codex 0.178.0+ has no /experimental toggle: {feature}"
+        );
         assert!(
             report.warnings.iter().any(|w| w.contains("\"/opt/cship\"")),
             "a cship server running another binary is reported: {:?}",

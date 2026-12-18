@@ -1779,6 +1779,35 @@ fn test_codex_mcp_handshake_and_read_render_ui_tree() {
     );
 }
 
+#[test]
+fn test_codex_setup_warns_about_disabled_feature_flag() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config.toml");
+    std::fs::write(&config, "[features]\ntui_extensions_statusline = false\n").unwrap();
+
+    let output = cship()
+        .args(["codex-setup", "--codex-home"])
+        .arg(home.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("+ mcp_servers.cship"), "{stdout}");
+    assert!(stdout.contains("+ tui.status_line_provider"), "{stdout}");
+    assert!(
+        stdout.contains(
+            "! Codex: features.tui_extensions_statusline is set but not true, which turns custom status lines off on every Codex release; set it to true"
+        ),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("/experimental"), "{stdout}");
+    let written = std::fs::read_to_string(&config).unwrap();
+    assert!(
+        written.contains("tui_extensions_statusline = false"),
+        "the user's value is kept: {written}"
+    );
+}
+
 // ── cship preset ──────────────────────────────────────────────────────────────
 
 const PRESET_NAMES: [&str; 8] = [
