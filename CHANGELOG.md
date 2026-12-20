@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-20
+
 ### Added
 - Added the `cship-desktop` plugin to the marketplace (`/plugin install cship-desktop@cship`): a Claude Code mod that draws your cship output as a band above the prompt where there is no terminal status line, such as the Claude Desktop Code tab. It passes the session's model, effort, context window, cost and transcript to `cship` the way a `statusLine` command gets them, so the same config applies. Nerd Font icons are left out, since the apps' fonts draw them as boxes. In a terminal it draws nothing and doesn't run `cship`
 - `cargo binstall cship` now installs the prebuilt binary from the GitHub release instead of building from source, through `[package.metadata.binstall]` in `Cargo.toml` ([#248](https://github.com/stephenleo/cship/issues/248))
