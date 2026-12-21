@@ -42,7 +42,7 @@ curl -fsSL https://cship.dev/install.sh | bash   # binary, starter config, Claud
 cship explain                                    # preview every module against a sample session
 ```
 
-Then open a new Claude Code session. The installer adds the cship `statusLine` to `~/.claude/settings.json` when that file exists (on Windows it also creates the file when `~/.claude` exists); otherwise it prints the line to add yourself. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`. Details are under [Install](#install-curl).
+Then open a new Claude Code session. The installer adds the cship `statusLine` to `~/.claude/settings.json` when that file exists (on Windows it also creates the file when `~/.claude` exists); otherwise it prints the line to add yourself. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`; with Nix, `nix profile install github:stephenleo/cship`. Details are under [Install](#install-curl).
 
 To try configs before installing anything, open the [Playground](/playground), which runs cship in your browser.
 
@@ -129,6 +129,34 @@ After installing with `cargo` on **Windows**, wire the statusline manually in `%
   "statusLine": { "type": "command", "command": "cship" }
 }
 ```
+
+### Nix {#install-nix}
+
+With [Nix](https://nixos.org) and flakes enabled, run cship straight from the repository:
+
+```sh
+nix run github:stephenleo/cship
+```
+
+Arguments go after `--`, for example `nix run github:stephenleo/cship -- explain`.
+
+To put `cship` on your PATH, install it into your profile:
+
+```sh
+nix profile install github:stephenleo/cship
+```
+
+With home-manager in a flake, add cship as an input and the package to `home.packages` (with your flake's `inputs` passed to your home-manager modules):
+
+```nix
+# flake.nix
+inputs.cship.url = "github:stephenleo/cship";
+
+# home.nix
+home.packages = [ inputs.cship.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+```
+
+The flake builds cship from source for Linux (x86_64, aarch64) and Apple silicon macOS, so the first run compiles it. Then add the `statusLine` entry to your Claude Code `settings.json` as shown for `cargo` above.
 
 ## Nerd Fonts (optional)
 

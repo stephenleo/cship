@@ -12,3 +12,6 @@ marketing/
 skills-lock.json
 .playwright-mcp/
 plugin-desktop/.claude-plugin/types/
+# nix build output
+result
+result-*
