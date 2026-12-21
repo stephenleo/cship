@@ -11,8 +11,8 @@ Thank you for contributing to CShip!
 CI enforces four checks on every pull request. Run them locally before pushing to avoid failing builds:
 
 ```sh
-# 1. Format — CI runs `cargo fmt --check`; fix formatting first
-cargo fmt
+# 1. Format. CI runs `cargo fmt --all --check`; fix formatting first
+cargo fmt --all
 
 # 2. Lint — all Clippy warnings are treated as errors
 cargo clippy -- -D warnings

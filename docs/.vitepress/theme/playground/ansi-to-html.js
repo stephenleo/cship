@@ -138,8 +138,3 @@ export function ansiToHtml(text, defaults = { fg: '#c0caf5', bg: '#1a1b26' }) {
   flush()
   return html
 }
-
-/** `text` without escape sequences, for comparing against plain output. */
-export function stripAnsi(text) {
-  return text.replace(/\x1b\[[0-9;?]*[@-~]/g, '').replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '')
-}
