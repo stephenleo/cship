@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # Build the playground's WebAssembly renderer into docs/.vitepress/wasm/
-# (gitignored), where docs/.vitepress/theme/Playground.vue loads it from.
+# (gitignored), where docs/.vitepress/theme/playground/Playground.vue loads it from.
 #
 # Needs the wasm32-unknown-unknown target and wasm-bindgen-cli at the version
 # pinned in wasm/Cargo.toml:

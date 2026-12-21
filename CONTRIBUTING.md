@@ -11,8 +11,8 @@ Thank you for contributing! This guide explains how to get your changes ready to
 CI enforces four checks. Run them locally before pushing:
 
 ```sh
-# 1. Format — CI runs `cargo fmt --check`; fix formatting first
-cargo fmt
+# 1. Format. CI runs `cargo fmt --all --check`; fix formatting first
+cargo fmt --all
 
 # 2. Lint — all Clippy warnings are treated as errors
 cargo clippy -- -D warnings

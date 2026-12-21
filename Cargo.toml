@@ -11,7 +11,7 @@ documentation = "https://cship.dev"
 keywords      = ["starship", "claude", "statusline", "terminal"]
 categories    = ["command-line-utilities"]
 readme        = "README.md"
-exclude       = [".github/"]
+exclude       = [".github/", "flake.nix", "flake.lock"]
 
 # `cargo binstall cship` downloads the prebuilt binary from the GitHub release
 # instead of compiling. Asset names come from .github/workflows/release.yml.

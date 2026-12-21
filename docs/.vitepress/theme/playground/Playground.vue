@@ -33,6 +33,8 @@ const stdin = ref(SAMPLES[0].json)
 const width = ref(DEFAULT_WIDTH)
 const output = ref('')
 const renderError = ref('')
+// Kept apart from renderError, which every successful render clears.
+const linkError = ref('')
 const shareUrl = ref('')
 const copied = ref(false)
 
@@ -102,6 +104,7 @@ function buildFragment() {
 
 // Returns true when the fragment carried a config.
 function readFragment() {
+  linkError.value = ''
   const params = new URLSearchParams(window.location.hash.slice(1))
   if (params.has('sample') && SAMPLES.some((s) => s.id === params.get('sample'))) {
     sampleId.value = params.get('sample')
@@ -115,7 +118,7 @@ function readFragment() {
       return true
     }
   } catch {
-    renderError.value = 'This share link is damaged: its config could not be decoded.'
+    linkError.value = 'This share link is damaged and could not be decoded, so the default config is shown.'
   }
   return false
 }
@@ -202,6 +205,8 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', onHashChange))
       aria-label="Share link"
       @focus="$event.target.select()"
     />
+
+    <p v-if="linkError" class="error" data-testid="link-error">{{ linkError }}</p>
 
     <div class="terminal" data-testid="terminal">
       <div class="terminal-bar" aria-hidden="true">
