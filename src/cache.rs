@@ -11,7 +11,7 @@
 //! The OAuth token is NEVER written to any cache file (NFR-S3).
 //!
 //! Note: account-wide OAuth usage-limits data is no longer cached here — see
-//! `usage_limits_state.rs` for that cross-process coordinator's own on-disk
+//! `usage_limits_state/` for that cross-process coordinator's own on-disk
 //! state file and TTL/backoff semantics.
 
 use std::path::Path;
@@ -275,7 +275,7 @@ mod tests {
     }
 
     // ── iso8601_to_epoch() tests ──────────────────────────────────────────────
-    // (still used by usage_limits_state::earliest_future_reset and
+    // (still used by usage_limits_state::schedule::earliest_future_reset and
     // modules::usage_limits::resolve_epoch)
 
     #[test]
