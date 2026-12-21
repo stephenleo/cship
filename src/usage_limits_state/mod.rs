@@ -22,7 +22,10 @@ mod lock;
 mod schedule;
 mod state;
 
-pub(crate) use state::{SharedUsageState, load_state_or_default};
+pub(crate) use state::SharedUsageState;
+// Only `cship explain` reads the state file directly, and it is native only.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use state::load_state_or_default;
 
 use crate::usage_limits::UsageLimitsData;
 use lock::{FetchLock, try_acquire_fetch_lock_in};
