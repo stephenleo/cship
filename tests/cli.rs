@@ -2174,3 +2174,36 @@ fn binstall_metadata_matches_release_assets() {
         );
     }
 }
+
+/// The playground's shared entry point (`cship::playground::render`, which the
+/// wasm build on cship.dev calls) prints what the binary prints for the same
+/// config and session JSON. The presets used here have no Starship
+/// passthrough, `$fill` or clock-dependent module, so the output is stable.
+#[test]
+fn test_playground_render_matches_binary() {
+    let stdin = std::fs::read_to_string("tests/fixtures/sample_input_full.json").unwrap();
+    for preset in ["material-hex", "minimal"] {
+        let path = format!("presets/{preset}.toml");
+        let toml = std::fs::read_to_string(&path).unwrap();
+        let isolated = isolated_config_dir();
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_cship"))
+            .args(["--config", &path])
+            .env("CLAUDE_CONFIG_DIR", &isolated)
+            .env("CLAUDE_HOME", &isolated)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .and_then(|mut child| {
+                use std::io::Write;
+                child.stdin.take().unwrap().write_all(stdin.as_bytes())?;
+                child.wait_with_output()
+            })
+            .unwrap();
+        assert!(output.status.success(), "{preset}: cship exited non-zero");
+        let printed = String::from_utf8(output.stdout).unwrap();
+
+        let rendered = cship::playground::render(&stdin, &toml, None).unwrap();
+        assert!(!rendered.is_empty(), "{preset}: empty render");
+        assert_eq!(rendered + "\n", printed, "{preset}");
+    }
+}

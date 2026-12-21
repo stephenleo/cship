@@ -7,6 +7,22 @@ on:
     branches: [main]
 
 jobs:
+  wasm:
+    name: Wasm build (playground)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Clippy (wasm32)
+        run: cargo clippy -p cship -p cship-wasm --lib --target wasm32-unknown-unknown -- -D warnings
+      - name: Build
+        run: cargo build -p cship-wasm --target wasm32-unknown-unknown --release
+
   test:
     name: Test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

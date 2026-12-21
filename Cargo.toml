@@ -19,23 +19,34 @@ exclude       = [".github/"]
 pkg-url = "{ repo }/releases/download/v{ version }/cship-{ target }{ binary-ext }"
 pkg-fmt = "bin"
 
+[workspace]
+# `wasm/` builds the renderer for the browser playground on cship.dev. Plain
+# `cargo build`/`cargo test` in the repo root still cover only this package.
+members = ["wasm"]
+
 [dependencies]
-clap               = { version = "4.5", features = ["derive"] }
 serde              = { version = "1", features = ["derive"] }
 serde_json         = { version = "1", features = ["preserve_order"] }
 toml               = "1"
 # Comment-preserving edits of Codex's config.toml (`cship codex-setup`).
 toml_edit          = { version = "0.25", default-features = false, features = ["parse", "display"] }
-ureq               = { version = "3", features = ["json"] }
 anyhow             = "1"
 tracing            = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 nu-ansi-term       = "0.50"
-chrono             = { version = "0.4", default-features = false, features = ["clock"] }
+# `wasmbind` only matters on wasm32: the browser build (`wasm/`) reads the clock
+# and local time zone from JavaScript's `Date`.
+chrono             = { version = "0.4", default-features = false, features = ["clock", "wasmbind"] }
 unicode-width      = "0.2"
 schemars           = "1"
 sha2               = "0.10"
 unicode-normalization = "0.1"
+
+# Native only: the browser build (`wasm/`) has no CLI, no logging to stderr and
+# no network access, so it compiles these out.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+clap               = { version = "4.5", features = ["derive"] }
+ureq               = { version = "3", features = ["json"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 # Terminal-width detection for `$fill` right-alignment. Unix only: the statusline
 # child has no tty of its own, so we walk up to an ancestor's controlling tty and

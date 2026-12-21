@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Added a [playground](https://cship.dev/playground) to cship.dev that renders a config in the browser with cship compiled to WebAssembly. Pick a preset or edit the TOML, choose a sample session, and see the statusline with its colors. **Copy link** stores the config and the chosen session in the URL fragment, so a link opens the same setup without a server. Usage limits come only from the session JSON, and Starship passthrough and other modules that run a subprocess or read local files render nothing in the browser. The native binary is unchanged; the new `wasm/` crate and `cship::playground::render` share its render path, and CI now builds the wasm target on every pull request ([#252](https://github.com/stephenleo/cship/issues/252))
+
 ## [2.2.0] - 2026-12-20
 
 ### Added

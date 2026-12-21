@@ -40,6 +40,19 @@ jobs:
           cp install.ps1 docs/public/install.ps1
           cp install.sh docs/public/install.sh
 
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-bindgen-cli
+        run: |
+          version=$(sed -n 's/^wasm-bindgen *= *"=\(.*\)"$/\1/p' wasm/Cargo.toml)
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
+      - name: Build the playground's wasm renderer
+        run: wasm/build.sh
+
       - name: Build with VitePress
         run: npm run docs:build
         working-directory: docs

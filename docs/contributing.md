@@ -52,6 +52,19 @@ Most documentation lives in `docs/`; `CONTRIBUTING.md` at the repo root mirrors 
 - **New showcase or example** — add the `cship.toml` config block to `docs/showcase.md` and place any screenshot or GIF in `docs/examples/`. Each showcase config is also a built-in preset: add it as `presets/<name>.toml` (starting with `# cship preset: <name>` and a one-line `# <description>`), register it in `PRESETS` in `src/preset.rs`, show `cship preset <name> -o ~/.config/cship.toml` above its TOML in `docs/showcase.md`, and add it to the presets table in `docs/configuration.md`. A unit test checks that every `docs/showcase.md` block, and any config block still in `README.md`, matches its preset file.
 - **This guide** — `CONTRIBUTING.md` (repo root) and `docs/contributing.md` are kept in sync manually; if you edit either for any reason, update the other to match.
 
+## Building the playground
+
+The [playground](https://cship.dev/playground) runs the renderer compiled to WebAssembly. The `wasm/` crate (`cship-wasm`) wraps `cship::playground::render`, and `wasm/build.sh` writes the module and its JS glue to `docs/.vitepress/wasm/`, which is gitignored and built in CI. Code that needs a subprocess, the network, credentials or the terminal is compiled out or stubbed under `#[cfg(target_arch = "wasm32")]`, so keep new code of that kind behind the same gates. CI builds the wasm target on every pull request. To build and preview it locally you need Node.js and the `wasm-bindgen-cli` version pinned in `wasm/Cargo.toml`:
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.126 --locked
+wasm/build.sh
+cd docs && npm ci && npm run docs:dev   # then open /playground
+```
+
+Without the wasm build the docs still build, and the playground page says the renderer is missing.
+
 ## Regenerating the demo GIF
 
 The animated demo at the top of `README.md` and on the docs home page (`docs/examples/demo.gif`) is recorded with [VHS](https://github.com/charmbracelet/vhs) from `docs/examples/demo.tape`. The tape sources `docs/examples/demo/setup.sh`, which builds a small sandbox project under `/tmp/cship-demo` with three session payloads (normal, warn, critical) and uses the demo config in `docs/examples/demo/`.
