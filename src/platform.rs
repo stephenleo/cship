@@ -206,7 +206,19 @@ pub fn get_oauth_token() -> Result<String, String> {
     })
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+/// The browser build has no credential store, so usage limits come only from
+/// stdin and the account module renders nothing.
+#[cfg(target_arch = "wasm32")]
+pub fn get_oauth_token() -> Result<String, String> {
+    Err("no Claude Code credential store in the browser".into())
+}
+
+#[cfg(not(any(
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "windows",
+    target_arch = "wasm32"
+)))]
 compile_error!("cship: get_oauth_token() is only supported on macOS, Linux, and Windows");
 
 /// Inner implementation with injectable command name for testability.

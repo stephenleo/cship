@@ -267,6 +267,8 @@ The matching `~/.config/starship.toml` is on the [Showcase page](https://cship.d
 
 **More configs** with screenshots (Minimal, Git-Aware Developer, Cost Guardian, Material Hex, Tokyo Night, Nerd Fonts): **[cship.dev/showcase](https://cship.dev/showcase)**. Each one is also a built-in preset: run `cship preset --list` (2.1.0+) to see them.
 
+**Try configs in your browser** on the **[playground](https://cship.dev/playground)**, which runs cship compiled to WebAssembly against sample sessions.
+
 **Share yours:** show off your setup with the [Share your statusline](https://github.com/stephenleo/cship/issues/new?template=showcase.yml) form.
 
 ## 📚 Full documentation

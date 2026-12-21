@@ -79,8 +79,16 @@ const OAUTH_BETA_HEADER: &str = "oauth-2025-04-20";
 /// applied to `usage_limits`.
 const HTTP_TIMEOUT_MS: u64 = 1500;
 
+/// Browser build stand-in for the profile fetch below.
+#[cfg(target_arch = "wasm32")]
+pub fn fetch_account_profile(_token: &str) -> Result<AccountProfile, String> {
+    // Unreachable in the browser build: it has no credential to send.
+    Err("no network access in the browser".into())
+}
+
 /// Fetch the current account profile from the Anthropic OAuth API.
 /// Returns a structured `AccountProfile` or a descriptive `Err`.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn fetch_account_profile(token: &str) -> Result<AccountProfile, String> {
     use std::time::Duration;
 

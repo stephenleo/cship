@@ -44,6 +44,8 @@ cship explain                                    # preview every module against 
 
 Then open a new Claude Code session. The installer adds the cship `statusLine` to `~/.claude/settings.json` when that file exists (on Windows it also creates the file when `~/.claude` exists); otherwise it prints the line to add yourself. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`. Details are under [Install](#install-curl).
 
+To try configs before installing anything, open the [Playground](/playground), which runs cship in your browser.
+
 ## Why CShip? {#why-cship}
 
 | | CShip | [ccstatusline](https://github.com/sirmalloc/ccstatusline) | [CCometixLine](https://github.com/Haleclipse/CCometixLine) | [claude-powerline](https://github.com/Owloops/claude-powerline) | [claude-hud](https://github.com/jarrodwatts/claude-hud) |

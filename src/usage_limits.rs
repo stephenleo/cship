@@ -388,9 +388,17 @@ fn classify_status(status: u16, retry_after_header: Option<&str>) -> Option<Usag
     }
 }
 
+/// Browser build stand-in for the OAuth usage fetch below.
+#[cfg(target_arch = "wasm32")]
+pub fn fetch_usage_limits(_token: &str) -> UsageFetchOutcome {
+    // Unreachable in the browser build: it has no credential to send.
+    UsageFetchOutcome::NetworkError
+}
+
 /// Fetch current usage limits from the Anthropic API.
 /// This is the ONLY file in the codebase that makes external HTTP calls.
 /// Does not retry — the caller (`usage_limits_state`) owns retry/backoff scheduling.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn fetch_usage_limits(token: &str) -> UsageFetchOutcome {
     use std::time::Duration;
 

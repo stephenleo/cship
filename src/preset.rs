@@ -178,6 +178,8 @@ fn resolve_symlinks(path: &Path) -> Result<PathBuf, String> {
 
 /// Copy `source` to a new `<path>.cship-backup-<now>[-N]`, never overwriting
 /// an earlier backup.
+// `File` has no `Drop` impl on wasm32, where the browser build never writes files.
+#[cfg_attr(target_arch = "wasm32", allow(clippy::drop_non_drop))]
 fn backup(source: &Path, path: &Path, now: u64) -> Result<PathBuf, String> {
     let base = format!("cship-backup-{now}");
     let mut n = 0u32;

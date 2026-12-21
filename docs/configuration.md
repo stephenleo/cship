@@ -50,6 +50,8 @@ cship preset tokyo-night -o ~/.config/cship.toml   # write it to a file
 
 Presets that use Starship modules (`$directory`, `$git_branch`, `$starship_prompt` and so on) need [Starship](https://starship.rs) installed for those parts to render. `nerd-fonts` and `hero` use Nerd Font glyphs.
 
+The [Playground](/playground) renders any preset, or your own edits of it, in the browser.
+
 ## Layout
 
 The `[cship]` section controls the overall layout:

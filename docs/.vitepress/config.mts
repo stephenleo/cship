@@ -28,6 +28,13 @@ export default defineConfig({
     ['meta', { name: 'twitter:image', content: `${siteUrl}/og.png` }],
   ],
 
+  vite: {
+    server: {
+      // The playground imports sample sessions from ../tests/fixtures.
+      fs: { allow: ['..'] },
+    },
+  },
+
   themeConfig: {
     logo: { src: '/logo.png', alt: 'CShip anchor logo' },
     siteTitle: 'CShip',
@@ -37,6 +44,7 @@ export default defineConfig({
       { text: 'Configuration', link: '/configuration' },
       { text: 'Passthrough', link: '/passthrough' },
       { text: 'Showcase', link: '/showcase' },
+      { text: 'Playground', link: '/playground' },
       { text: 'FAQ', link: '/faq' },
       { text: 'Contributing', link: '/contributing' },
       {
@@ -51,6 +59,7 @@ export default defineConfig({
         items: [
           { text: 'Introduction', link: '/' },
           { text: 'Configuration', link: '/configuration' },
+          { text: 'Playground', link: '/playground' },
         ],
       },
       {
