@@ -122,6 +122,34 @@ After installing with `cargo` on **Windows**, wire the statusline manually in `%
 }
 ```
 
+### ❄️ Method 3: Nix
+
+With [Nix](https://nixos.org) and flakes enabled, run cship straight from the repository:
+
+```sh
+nix run github:stephenleo/cship
+```
+
+Arguments go after `--`, for example `nix run github:stephenleo/cship -- explain`.
+
+To put `cship` on your PATH, install it into your profile:
+
+```sh
+nix profile install github:stephenleo/cship
+```
+
+With home-manager in a flake, add cship as an input and the package to `home.packages` (with your flake's `inputs` passed to your home-manager modules):
+
+```nix
+# flake.nix
+inputs.cship.url = "github:stephenleo/cship";
+
+# home.nix
+home.packages = [ inputs.cship.packages.${pkgs.stdenv.hostPlatform.system}.default ];
+```
+
+The flake builds cship from source for Linux (x86_64, aarch64) and Apple silicon macOS, so the first run compiles it. Then add the `statusLine` entry to your Claude Code `settings.json` as shown for `cargo` above.
+
 ## ⚙️ Configuration
 
 - The default config file is `~/.config/cship.toml` (on Windows: `%USERPROFILE%\.config\cship.toml`).

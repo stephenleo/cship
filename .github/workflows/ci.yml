@@ -73,3 +73,16 @@ jobs:
               grep -q '^description: .' "$skill" || { echo "::error file=$skill::missing description"; exit 1; }
             done
           done
+
+  nix:
+    name: Nix flake
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: cachix/install-nix-action@v32
+      - name: Check flake
+        run: nix flake check
+      - name: Build
+        run: nix build --print-build-logs
+      - name: Smoke test
+        run: ./result/bin/cship --version
