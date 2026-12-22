@@ -108,7 +108,8 @@ async function render($: EngineInterface): Promise<Segment[][] | null> {
 
   const [model, usage, info, cwd, root, id, version, effort, current, now] = await Promise.all([
     $.session.model(),
-    $.session.usage(),
+    // `summary` is counted locally; `full` would send token-count requests.
+    $.session.usage({ breakdown: 'summary' }),
     $.session.info(),
     $.session.cwd(),
     $.session.root(),
@@ -118,7 +119,11 @@ async function render($: EngineInterface): Promise<Segment[][] | null> {
     read($, lastUsage),
     $.clock.now(),
   ])
-  const { percent, tokens, window } = usage.context
+  const { breakdown, tokens, window } = usage.context
+  // A statusLine command gets its percentage against the auto-compact window, which can be
+  // smaller than the model's; the engine's own `percent` is against the model's.
+  const limit = breakdown?.isAutoCompactEnabled ? breakdown.rawMaxTokens : window
+  const percent = tokens === undefined ? undefined : Math.min(100, Math.round((tokens / limit) * 100))
   const limits = Object.fromEntries(
     usage.rateLimits
       .filter(l => l.kind === 'five_hour' || l.kind === 'seven_day')

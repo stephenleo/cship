@@ -37,13 +37,19 @@ test('model ids read as the status line names them', async () => {
 
 // A desktop session whose cship runs only from `bin` (~/.local/bin by default), as when the
 // app lacks the shell's PATH. `pathError` is what running plain `cship` fails with.
-function desktopSession(on: On, sent: string[], bin = '/home/me/.local/bin/cship', pathError = 'not found') {
+function desktopSession(
+  on: On,
+  sent: string[],
+  bin = '/home/me/.local/bin/cship',
+  pathError = 'not found',
+  context: object = { window: 200_000 },
+) {
   on('session.surfaces', async () => ({ value: ['desktop'] }))
   on('session.model', async () => ({ value: 'claude-opus-5-5' }))
   on('session.usage', async () => ({
     value: {
       startedAt: 0,
-      context: { window: 200_000 },
+      context,
       rateLimits: [{ kind: 'five_hour', percentUsed: 11, resetsAt: '2026-12-15T10:19:00Z' }],
     },
   }))
@@ -94,6 +100,30 @@ test('the timed refresh passes cship what a statusLine command gets', async ($, 
   })
   expect(input.cost.total_cost_usd).toBeUndefined()
 })
+
+for (const [isAutoCompactEnabled, expected] of [
+  [true, 31],
+  [false, 12],
+] as const) {
+  test(`with auto-compact ${isAutoCompactEnabled ? 'on' : 'off'}, context use is ${expected}%`, async ($, on) => {
+    const clock = mock.clock(on)
+    const sent: string[] = []
+    desktopSession(on, sent, undefined, undefined, {
+      window: 1_000_000,
+      tokens: 123_900,
+      percent: 12,
+      breakdown: { isAutoCompactEnabled, rawMaxTokens: 400_000 },
+    })
+
+    await $.session.start({ cwd: '/w/sub', surface: 'desktop', isInteractive: true })
+    await clock.advance(60_000)
+
+    expect(JSON.parse(sent.at(-1) ?? '{}').context_window).toMatchObject({
+      context_window_size: 1_000_000,
+      used_percentage: expected,
+    })
+  })
+}
 
 test('a model without effort clears the level', async ($, on) => {
   const clock = mock.clock(on)

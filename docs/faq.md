@@ -195,7 +195,6 @@ Yes, experimentally, with the `cship-desktop` plugin (`/plugin install cship-des
 
 - Nerd Font icons are left out, since the app's fonts draw them as boxes. Other symbols and emoji stay.
 - `$cship.effort` and the token counts of `$cship.context_window` appear after the session's first model request: the app gives plugins them only on its requests.
-- The context percentage counts against the model's full window, while recent Claude Code versions send the statusline a percentage of the auto-compact window, so the band can read lower than the terminal.
 - Modules whose data the app doesn't pass to plugins, such as `vim` and the lines added or removed, render nothing.
 - `$cship.context_window.total_input_tokens` is the tokens in the context now, where the terminal sends the session's running input total.
 - Only colour, bold and dim are drawn. Italic, underline, strikethrough and background colours are left out.
