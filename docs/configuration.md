@@ -302,8 +302,8 @@ Displays detailed context window token counts. The parent token shows used/total
 | `$cship.context_window.used_percentage` | % of context window used |
 | `$cship.context_window.remaining_percentage` | % of context window remaining |
 | `$cship.context_window.size` | Total context window size (tokens) |
-| `$cship.context_window.total_input_tokens` | Total input tokens this session |
-| `$cship.context_window.total_output_tokens` | Total output tokens this session |
+| `$cship.context_window.total_input_tokens` | Input tokens currently in the context window |
+| `$cship.context_window.total_output_tokens` | Output tokens of the last response |
 | `$cship.context_window.current_usage_input_tokens` | Current turn input tokens |
 | `$cship.context_window.current_usage_output_tokens` | Current turn output tokens |
 | `$cship.context_window.current_usage_cache_creation_input_tokens` | Cache creation tokens |
@@ -314,7 +314,7 @@ Each sub-field supports `style`, `symbol`, `format`, `warn_threshold`, `warn_sty
 
 **`used_tokens` format:** `[cship.context_window.used_tokens]` accepts a `format` with the placeholders `{pct}` (integer `used_percentage`), `{used}` (tokens used, in thousands) and `{size}` (`context_window_size`, in thousands). The default is `{pct}%({used}k/{size}k)`. Unknown placeholders are left as written. A format with only placeholders and text is styled as a whole, so `style` and the threshold styles still apply; a format that uses `$value` or `$style` works as for the other sub-fields, with `$value` being the default output.
 
-Since Claude Code 2.1.336, `used_percentage` is measured against the auto-compact window (400K by default on 1M models), while `context_window_size` still reports the model's full window, so the default output mixes two denominators (e.g. `45%(181k/1000k)`). Claude Code does not send the auto-compact window size, so cship cannot print the matching denominator. Pick the numbers you want instead:
+Since Claude Code 2.1.336, `used_percentage` is measured against the auto-compact window (400K by default on 1M models), or the full window when auto-compact is off, while `context_window_size` still reports the model's full window, so the default output mixes two denominators (e.g. `45%(181k/1000k)`). Claude Code does not send the auto-compact window size, so cship cannot print the matching denominator. Pick the numbers you want instead:
 
 ```toml
 [cship.context_window.used_tokens]

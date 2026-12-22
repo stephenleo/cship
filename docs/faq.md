@@ -196,7 +196,6 @@ Yes, experimentally, with the `cship-desktop` plugin (`/plugin install cship-des
 - Nerd Font icons are left out, since the app's fonts draw them as boxes. Other symbols and emoji stay.
 - `$cship.effort` and the token counts of `$cship.context_window` appear after the session's first model request: the app gives plugins them only on its requests.
 - Modules whose data the app doesn't pass to plugins, such as `vim` and the lines added or removed, render nothing.
-- `$cship.context_window.total_input_tokens` is the tokens in the context now, where the terminal sends the session's running input total.
 - Only colour, bold and dim are drawn. Italic, underline, strikethrough and background colours are left out.
 - cship is looked up on the app's `PATH`, then in `~/.local/bin` (the installer) and `~/.cargo/bin` (`cargo install`). Installed anywhere else, it needs to be on the `PATH` the app starts with.
 
