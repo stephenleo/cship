@@ -1,7 +1,7 @@
 {
   "name": "cship-desktop",
   "displayName": "CShip for the Claude apps",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Draws your cship statusline above the prompt in the Claude Desktop Code tab and other surfaces without a terminal status line",
   "author": {
     "name": "stephenleo",
