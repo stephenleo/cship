@@ -43,7 +43,7 @@ function desktopSession(
   {
     bin = '/home/me/.local/bin/cship',
     pathError = 'not found',
-    context = { window: 200_000 },
+    context = { window: 200_000, tokens: 14 },
     breakdown = {},
   }: { bin?: string; pathError?: string; context?: SessionContextUsage; breakdown?: object } = {},
 ) {
@@ -126,6 +126,19 @@ for (const [isAutoCompactEnabled, expected] of [
     })
   })
 }
+
+test('after a compaction, the old token counts are not sent', async ($, on) => {
+  const clock = mock.clock(on)
+  const sent: string[] = []
+  desktopSession(on, sent, { context: { window: 200_000 } })
+
+  await $.session.start({ cwd: '/w/sub', surface: 'desktop', isInteractive: true })
+  for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 1 })) {
+  }
+  await clock.advance(60_000)
+
+  expect(JSON.parse(sent.at(-1) ?? '{}').context_window).toEqual({ context_window_size: 200_000 })
+})
 
 test('a model without effort clears the level', async ($, on) => {
   const clock = mock.clock(on)

@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 - `cship-desktop` now counts the context percentage against the auto-compact window, like the terminal statusline and the app's own context meter, instead of the model's full window. With auto-compact off it still uses the full window
+- `cship-desktop` no longer shows the old token count next to 0% between a compaction and the next response
 
 ## [2.2.0] - 2026-12-20
 
