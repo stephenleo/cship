@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Added a [playground](https://cship.dev/playground) to cship.dev that renders a config in the browser with cship compiled to WebAssembly. Pick a preset or edit the TOML, choose a sample session, and see the statusline with its colors. **Copy link** stores the config and the chosen session in the URL fragment, so a link opens the same setup without a server. Usage limits come only from the session JSON, and Starship passthrough and other modules that run a subprocess or read local files render nothing in the browser. The native binary is unchanged; the new `wasm/` crate and `cship::playground::render` share its render path, and CI now builds the wasm target on every pull request ([#252](https://github.com/stephenleo/cship/issues/252))
 - Added a Nix flake, so `nix run github:stephenleo/cship` runs cship and `nix profile install github:stephenleo/cship` installs it. The flake builds cship from source with the test suite for x86_64 and aarch64 Linux and aarch64 macOS, and has a dev shell with the Rust toolchain and Node.js for the docs. x86_64 macOS is left out because current nixpkgs no longer supports it. CI now runs `nix flake check` and `nix build` on Linux ([#253](https://github.com/stephenleo/cship/issues/253))
 
+### Fixed
+- `cship-desktop` now counts the context percentage against the auto-compact window, like the terminal statusline and the app's own context meter, instead of the model's full window. With auto-compact off it still uses the full window
+
 ## [2.2.0] - 2026-12-20
 
 ### Added
