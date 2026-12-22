@@ -152,7 +152,8 @@ async function render($: EngineInterface): Promise<Segment[][] | null> {
       context_window_size: window,
       ...(tokens === undefined ? {} : { total_input_tokens: tokens }),
       ...(percent === undefined ? {} : { used_percentage: percent, remaining_percentage: 100 - percent }),
-      ...(current ? { current_usage: current } : {}),
+      // The engine drops `tokens` on a compaction, while `current` still holds the request before it.
+      ...(current && tokens !== undefined ? { current_usage: current } : {}),
     },
     ...(Object.keys(limits).length ? { rate_limits: limits } : {}),
   }
