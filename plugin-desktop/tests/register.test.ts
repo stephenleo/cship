@@ -1,5 +1,5 @@
 import { expect, mock, test } from 'claude-code/testing'
-import type { On } from 'claude-code'
+import type { On, SessionContextUsage } from 'claude-code'
 
 import { displayName, parseAnsi } from '../hooks/register'
 
@@ -40,16 +40,20 @@ test('model ids read as the status line names them', async () => {
 function desktopSession(
   on: On,
   sent: string[],
-  bin = '/home/me/.local/bin/cship',
-  pathError = 'not found',
-  context: object = { window: 200_000 },
+  {
+    bin = '/home/me/.local/bin/cship',
+    pathError = 'not found',
+    context = { window: 200_000 },
+    breakdown = {},
+  }: { bin?: string; pathError?: string; context?: SessionContextUsage; breakdown?: object } = {},
 ) {
   on('session.surfaces', async () => ({ value: ['desktop'] }))
   on('session.model', async () => ({ value: 'claude-opus-5-5' }))
-  on('session.usage', async () => ({
+  on('session.usage', async (_$, e) => ({
     value: {
       startedAt: 0,
-      context,
+      // The engine adds the breakdown only when asked.
+      context: { ...context, ...(e.breakdown === 'summary' ? { breakdown: breakdown as SessionContextUsage['breakdown'] } : {}) },
       rateLimits: [{ kind: 'five_hour', percentUsed: 11, resetsAt: '2026-12-15T10:19:00Z' }],
     },
   }))
@@ -108,10 +112,8 @@ for (const [isAutoCompactEnabled, expected] of [
   test(`with auto-compact ${isAutoCompactEnabled ? 'on' : 'off'}, context use is ${expected}%`, async ($, on) => {
     const clock = mock.clock(on)
     const sent: string[] = []
-    desktopSession(on, sent, undefined, undefined, {
-      window: 1_000_000,
-      tokens: 123_900,
-      percent: 12,
+    desktopSession(on, sent, {
+      context: { window: 1_000_000, tokens: 123_900, percent: 12 },
       breakdown: { isAutoCompactEnabled, rawMaxTokens: 400_000 },
     })
 
@@ -143,7 +145,7 @@ test('a model without effort clears the level', async ($, on) => {
 test('a cargo install is found in ~/.cargo/bin', async ($, on) => {
   const clock = mock.clock(on)
   const sent: string[] = []
-  desktopSession(on, sent, '/home/me/.cargo/bin/cship')
+  desktopSession(on, sent, { bin: '/home/me/.cargo/bin/cship' })
 
   await $.session.start({ cwd: '/w/sub', surface: 'desktop', isInteractive: true })
   await clock.advance(60_000)
@@ -154,7 +156,7 @@ test('a cargo install is found in ~/.cargo/bin', async ($, on) => {
 test('when no fallback runs, the toast names the PATH error', async ($, on) => {
   const clock = mock.clock(on)
   const toasts: string[] = []
-  desktopSession(on, [], '/nowhere/cship', 'timed out after 10000ms')
+  desktopSession(on, [], { bin: '/nowhere/cship', pathError: 'timed out after 10000ms' })
   on('ui.toast', async (_$, e) => {
     toasts.push(JSON.stringify(e))
     return { value: undefined }
