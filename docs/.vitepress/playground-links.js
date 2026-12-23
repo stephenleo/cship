@@ -12,7 +12,7 @@ import { toBase64Url } from './theme/playground/base64url.js'
 const MAP_TABLES = new Set(['labels', 'family_style', 'model_formats'])
 
 // cship tables whose token has no `cship.` prefix.
-const PLAIN_TOKENS = new Set(['fill', 'starship_prompt'])
+const PLAIN_TOKENS = new Set(['fill', 'starship_prompt', 'omp_prompt'])
 
 // Native modules the playground can't render: they run a subprocess or read
 // local files (see "What the browser can't render" in docs/playground.md).
