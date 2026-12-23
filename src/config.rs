@@ -23,6 +23,8 @@ pub struct CshipConfig {
     pub usage_limits: Option<UsageLimitsConfig>,
     pub peak_usage: Option<PeakUsageConfig>,
     pub starship_prompt: Option<StarshipPromptConfig>,
+    /// Configuration for the `$omp_prompt` token (`[cship.omp_prompt]`).
+    pub omp_prompt: Option<OmpPromptConfig>,
     pub account: Option<AccountConfig>,
     /// Configuration for the `[cship.compactions]` section.
     pub compactions: Option<CompactionsConfig>,
@@ -514,6 +516,19 @@ impl HasThresholdStyle for CompactionsConfig {
 #[derive(Debug, Deserialize, Default, JsonSchema)]
 pub struct StarshipPromptConfig {
     pub disabled: Option<bool>,
+}
+
+/// Configuration for `[cship.omp_prompt]`, which renders the full Oh My Posh prompt as a token.
+#[derive(Debug, Deserialize, Default, JsonSchema)]
+pub struct OmpPromptConfig {
+    /// Set to `true` to hide `$omp_prompt` silently.
+    pub disabled: Option<bool>,
+    /// Oh My Posh config file passed as `--config` (a path, `~/` expanded, or a URL).
+    /// When unset, `$POSH_THEME` is used if set, otherwise Oh My Posh's default theme.
+    pub config: Option<String>,
+    /// Keep the last line of a multi-line prompt, where the shell cursor sits and
+    /// the prompt symbol usually is. Defaults to `false` (the line is dropped).
+    pub keep_input_line: Option<bool>,
 }
 
 /// Configuration for `[cship.account]` — displays the currently authenticated Anthropic account.

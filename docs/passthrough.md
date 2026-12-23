@@ -153,6 +153,66 @@ In this layout, row 1 displays your full Starship-configured prompt (directory, 
 
 ## Caveats
 
-- Starship must be installed. The CShip curl installer can optionally install it for you.
+- Starship must be installed for Starship passthrough. The CShip curl installer can optionally install it for you.
 - Passthrough adds a subprocess call overhead. The 5s cache keeps this negligible after the first render.
 - `CSHIP_*` variables reflect the values at render time. Starship modules that consume them will update every 5s (cache TTL).
+
+---
+
+## Oh My Posh Prompt ($omp_prompt) {#omp-prompt}
+
+If your shell prompt is [Oh My Posh](https://ohmyposh.dev) rather than Starship, the `$omp_prompt` token renders your whole Oh My Posh prompt inside a cship line, the same way `$starship_prompt` does for Starship. The name follows `$starship_prompt` (the tool, then `_prompt`) and uses `omp`, the short name Oh My Posh gives its own theme files (`*.omp.json`).
+
+**Prerequisite:** `oh-my-posh` must be installed and on your `$PATH`. Without it the token renders nothing and the rest of the line is unaffected.
+
+Oh My Posh passthrough covers the full prompt only. There is no per-segment token like Starship's `$git_branch`, because Oh My Posh has no command that prints a single segment.
+
+### Setup
+
+Point cship at the same config file your shell uses:
+
+```toml
+[cship]
+lines = [
+  "$omp_prompt",
+  "$cship.model $cship.cost $cship.context_bar",
+]
+
+[cship.omp_prompt]
+config = "~/.config/ohmyposh/theme.omp.json"
+```
+
+When `config` is not set, cship uses `$POSH_THEME` if it is set in the environment Claude Code runs the statusline in. Recent Oh My Posh versions no longer export `POSH_THEME` from `oh-my-posh init`, so setting `config` is the reliable way. With neither, Oh My Posh prints its built-in default theme.
+
+### How it works
+
+- cship runs `oh-my-posh print primary --shell=generic --pwd=<cwd> --config=<config>` with the working directory set to `workspace.current_dir` (fallback: `cwd`), so path and git segments describe the Claude Code session's directory
+- `--shell=generic` makes Oh My Posh print plain ANSI. The zsh and bash modes wrap every escape in `%{ %}` or `\[ \]`, which would show up as literal text in a statusline
+- No terminal width is passed and stdin is empty, so Oh My Posh cannot measure a terminal. Right-aligned blocks are placed right after the left ones instead of being padded to the terminal width. Use [`$fill`](/configuration#fill-right-alignment) to push other cship content to the right
+- All `CSHIP_*` environment variables are injected, so templates can read them, e.g. `{{ .Env.CSHIP_MODEL }}`
+- Output is cached for **5 seconds per session**, like Starship passthrough
+- If the configured `config` file does not exist, the token renders nothing and logs a warning. If `oh-my-posh` is not found, it renders nothing silently. A non-zero exit renders nothing and logs a warning
+
+### What is stripped
+
+Oh My Posh prints a shell prompt, so cship removes the parts that only make sense in a shell:
+
+- The console title (`console_title_template`) and other OSC sequences such as working-directory and shell integration marks. OSC 8 hyperlinks are kept
+- The last line of a multi-line prompt. That is the input line where the cursor sits, which usually holds only the prompt symbol (`❯`, `╰─`). Set `keep_input_line = true` to keep it
+- Blank lines. The remaining lines are joined with a space, so the token always renders as one row
+- The trailing space from `final_space`
+
+A prompt symbol on a single-line theme stays, because cship can't tell it apart from the rest of the prompt. If you don't want it, give cship a copy of your theme without that segment.
+
+### Configuration
+
+```toml
+[cship.omp_prompt]
+disabled        = false                                 # true hides the token silently
+config          = "~/.config/ohmyposh/theme.omp.json"   # passed as --config; a URL also works
+keep_input_line = false                                 # keep the last line of a multi-line prompt
+```
+
+### Performance
+
+`oh-my-posh print primary` typically takes tens of milliseconds, more in large git repositories or with segments that call out to other tools. The 5 second cache means it runs at most once every 5 seconds per session. Themes with network segments (weather, music, WakaTime) can be slow on a cache miss; a cship-specific copy of your theme without them keeps renders fast.

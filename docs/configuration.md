@@ -48,7 +48,7 @@ cship preset tokyo-night -o ~/.config/cship.toml   # write it to a file
 | `-o`, `--output <PATH>` | Write the preset to `PATH` instead of printing it. Missing parent directories are created. |
 | `--force` | With `--output`, replace an existing file. The old file is first copied to `<PATH>.cship-backup-<unix-timestamp>`, with a `-1`, `-2`, ... suffix if that name is taken, so an earlier backup is never overwritten. If `PATH` is a symlink, the file it points to is replaced and the link is kept. Without `--force`, an existing file is left unchanged and the command exits with status 1. |
 
-Presets that use Starship modules (`$directory`, `$git_branch`, `$starship_prompt` and so on) need [Starship](https://starship.rs) installed for those parts to render. `nerd-fonts` and `hero` use Nerd Font glyphs.
+Presets that use Starship modules (`$directory`, `$git_branch`, `$starship_prompt` and so on) need [Starship](https://starship.rs) installed for those parts to render. No preset uses `$omp_prompt`. `nerd-fonts` and `hero` use Nerd Font glyphs.
 
 The [Playground](/playground) renders any preset, or your own edits of it, in the browser.
 
@@ -762,6 +762,25 @@ Renders your entire Starship-configured prompt in a single call. Unlike per-modu
 ```toml
 [cship.starship_prompt]
 disabled = false
+```
+
+---
+
+## `[cship.omp_prompt]` (Full Oh My Posh Prompt)
+
+Renders your [Oh My Posh](https://ohmyposh.dev) prompt as one row by invoking `oh-my-posh print primary`. Needs `oh-my-posh` on your `PATH`; without it the token renders nothing. See [Oh My Posh passthrough](/passthrough#omp-prompt) for what cship strips from the output.
+
+**Token:** `$omp_prompt`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `disabled` | `bool` | `false` | Set to `true` to hide this token silently |
+| `config` | `string` | `$POSH_THEME`, then Oh My Posh's default theme | Oh My Posh config passed as `--config`. A path (`~/` is expanded) or a URL. A local path that doesn't exist renders nothing with a warning |
+| `keep_input_line` | `bool` | `false` | Keep the last line of a multi-line prompt (the input line with the prompt symbol). By default it is dropped |
+
+```toml
+[cship.omp_prompt]
+config = "~/.config/ohmyposh/theme.omp.json"
 ```
 
 ---

@@ -1,8 +1,11 @@
-//! Starship passthrough module renderer.
+//! Prompt passthrough renderers: Starship modules, the full Starship prompt and
+//! the full Oh My Posh prompt.
 //!
 //! Invokes `starship module <name>` as a subprocess and returns captured stdout.
 //! Story 4.1: subprocess only, no cache.
 //! Story 4.2: adds 5s file cache (`cache.rs`) and CSHIP_* environment variable injection.
+//! `$omp_prompt` invokes `oh-my-posh print primary` the same way `$starship_prompt`
+//! invokes `starship prompt`.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -69,52 +72,21 @@ fn disable_starship_module(table: &mut toml::Table, name: &str) {
     }
 }
 
-/// Render a Starship passthrough module by invoking `starship module <name>`.
-///
-/// - Returns cached stdout immediately if cache hit (< 5s old) — no subprocess spawned.
-/// - Returns `None` silently if `starship` binary is not found (FR30 minimal install path).
-/// - Returns `None` with `tracing::warn!` if the subprocess exits non-zero.
-/// - Returns `None` if stdout is empty (Starship convention: module has nothing to show).
-/// - Changes working directory to `workspace.current_dir` (fallback: `ctx.cwd`) before invocation.
-/// - Injects all 9 CSHIP_* environment variables into the subprocess environment.
-pub fn render_passthrough(name: &str, ctx: &crate::context::Context) -> Option<String> {
-    // Derive transcript_path once — used for both cache read and write
-    let transcript_path = ctx.transcript_path.as_deref().map(Path::new);
-
-    // Cache hit check (before any subprocess)
-    if let Some(tp) = transcript_path
-        && let Some(cached) = crate::cache::read_passthrough(name, tp)
-    {
-        return Some(cached);
-    }
-
-    // CWD resolution: workspace.current_dir → ctx.cwd → None (inherit, warn)
-    let cwd = ctx
-        .workspace
+/// The session working directory: `workspace.current_dir`, then `cwd`.
+fn session_cwd(ctx: &crate::context::Context) -> Option<&str> {
+    ctx.workspace
         .as_ref()
         .and_then(|w| w.current_dir.as_deref())
-        .or(ctx.cwd.as_deref());
-    if cwd.is_none() {
-        tracing::warn!(
-            "passthrough: no CWD available for `{name}` — subprocess inherits cship's cwd"
-        );
-    }
+        .or(ctx.cwd.as_deref())
+}
 
-    let mut cmd = Command::new("starship");
-    cmd.args(["module", name]);
-    cmd.stdout(Stdio::piped());
-    cmd.stderr(Stdio::null());
-
-    if let Some(dir) = cwd {
-        cmd.current_dir(dir);
-    }
-
+/// Set the 9 `CSHIP_*` environment variables on `cmd` (empty string for absent fields).
+fn inject_cship_env(cmd: &mut Command, ctx: &crate::context::Context, cwd: Option<&str>) {
     // Strip null bytes before passing strings to cmd.env(): environment variable values are
     // null-terminated at the OS level, so Command::env panics if a value contains '\0'.
     // serde_json faithfully decodes JSON \u0000 escapes into Rust Strings, making this possible.
     let san = |s: &str| s.replace('\0', "");
 
-    // CSHIP_* environment variable injection (all 9 — empty string for None fields)
     cmd.env(
         "CSHIP_MODEL",
         san(ctx
@@ -176,6 +148,46 @@ pub fn render_passthrough(name: &str, ctx: &crate::context::Context) -> Option<S
         san(ctx.session_id.as_deref().unwrap_or("")),
     );
     cmd.env("CSHIP_CWD", san(cwd.unwrap_or("")));
+}
+
+/// Render a Starship passthrough module by invoking `starship module <name>`.
+///
+/// - Returns cached stdout immediately if cache hit (< 5s old) — no subprocess spawned.
+/// - Returns `None` silently if `starship` binary is not found (FR30 minimal install path).
+/// - Returns `None` with `tracing::warn!` if the subprocess exits non-zero.
+/// - Returns `None` if stdout is empty (Starship convention: module has nothing to show).
+/// - Changes working directory to `workspace.current_dir` (fallback: `ctx.cwd`) before invocation.
+/// - Injects all 9 CSHIP_* environment variables into the subprocess environment.
+pub fn render_passthrough(name: &str, ctx: &crate::context::Context) -> Option<String> {
+    // Derive transcript_path once — used for both cache read and write
+    let transcript_path = ctx.transcript_path.as_deref().map(Path::new);
+
+    // Cache hit check (before any subprocess)
+    if let Some(tp) = transcript_path
+        && let Some(cached) = crate::cache::read_passthrough(name, tp)
+    {
+        return Some(cached);
+    }
+
+    // CWD resolution: workspace.current_dir → ctx.cwd → None (inherit, warn)
+    let cwd = session_cwd(ctx);
+    if cwd.is_none() {
+        tracing::warn!(
+            "passthrough: no CWD available for `{name}` — subprocess inherits cship's cwd"
+        );
+    }
+
+    let mut cmd = Command::new("starship");
+    cmd.args(["module", name]);
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::null());
+
+    if let Some(dir) = cwd {
+        cmd.current_dir(dir);
+    }
+
+    // CSHIP_* environment variable injection (all 9 — empty string for None fields)
+    inject_cship_env(&mut cmd, ctx, cwd);
 
     let output = match cmd.output() {
         Ok(o) => o,
@@ -235,11 +247,7 @@ pub fn render_starship_prompt(
     }
 
     // CWD resolution: workspace.current_dir → ctx.cwd → None (inherit, warn)
-    let cwd = ctx
-        .workspace
-        .as_ref()
-        .and_then(|w| w.current_dir.as_deref())
-        .or(ctx.cwd.as_deref());
+    let cwd = session_cwd(ctx);
     if cwd.is_none() {
         tracing::warn!("starship_prompt: no CWD available — subprocess inherits cship's cwd");
     }
@@ -270,71 +278,8 @@ pub fn render_starship_prompt(
     // when echoed as plain text.
     cmd.env("STARSHIP_SHELL", "unknown");
 
-    // Strip null bytes before passing strings to cmd.env()
-    let san = |s: &str| s.replace('\0', "");
-
     // Inject all 9 CSHIP_* env vars (same as render_passthrough)
-    cmd.env(
-        "CSHIP_MODEL",
-        san(ctx
-            .model
-            .as_ref()
-            .and_then(|m| m.display_name.as_deref())
-            .unwrap_or("")),
-    );
-    cmd.env(
-        "CSHIP_MODEL_ID",
-        san(ctx
-            .model
-            .as_ref()
-            .and_then(|m| m.id.as_deref())
-            .unwrap_or("")),
-    );
-    cmd.env(
-        "CSHIP_COST_USD",
-        ctx.cost
-            .as_ref()
-            .and_then(|c| c.total_cost_usd)
-            .map(|v| v.to_string())
-            .unwrap_or_default(),
-    );
-    cmd.env(
-        "CSHIP_CONTEXT_PCT",
-        ctx.context_window
-            .as_ref()
-            .and_then(|cw| cw.used_percentage)
-            .map(|v| v.to_string())
-            .unwrap_or_default(),
-    );
-    cmd.env(
-        "CSHIP_CONTEXT_REMAINING_PCT",
-        ctx.context_window
-            .as_ref()
-            .and_then(|cw| cw.remaining_percentage)
-            .map(|v| v.to_string())
-            .unwrap_or_default(),
-    );
-    cmd.env(
-        "CSHIP_VIM_MODE",
-        san(ctx
-            .vim
-            .as_ref()
-            .and_then(|v| v.mode.as_deref())
-            .unwrap_or("")),
-    );
-    cmd.env(
-        "CSHIP_AGENT_NAME",
-        san(ctx
-            .agent
-            .as_ref()
-            .and_then(|a| a.name.as_deref())
-            .unwrap_or("")),
-    );
-    cmd.env(
-        "CSHIP_SESSION_ID",
-        san(ctx.session_id.as_deref().unwrap_or("")),
-    );
-    cmd.env("CSHIP_CWD", san(cwd.unwrap_or("")));
+    inject_cship_env(&mut cmd, ctx, cwd);
 
     // Override STARSHIP_CONFIG so that line_break and character modules are disabled.
     // These interactive shell elements produce newlines/symbols that corrupt status bar output.
@@ -360,6 +305,153 @@ pub fn render_starship_prompt(
     }
 
     let result = trimmed.to_string();
+
+    // Write to cache for future hits
+    if let Some(tp) = transcript_path {
+        crate::cache::write_passthrough(cache_key, tp, &result);
+    }
+
+    Some(result)
+}
+
+/// Resolve the Oh My Posh config to pass as `--config`.
+///
+/// `[cship.omp_prompt] config` wins (a leading `~/` is expanded to the home
+/// directory), then a non-empty `$POSH_THEME`. `Ok(None)` means neither is set,
+/// so Oh My Posh falls back to its own default theme. `Err` carries the path of
+/// a local config file that does not exist.
+fn resolve_omp_config(configured: Option<&str>) -> Result<Option<String>, String> {
+    let raw = match configured.filter(|c| !c.is_empty()) {
+        Some(c) => c.to_string(),
+        None => match std::env::var("POSH_THEME") {
+            Ok(v) if !v.is_empty() => v,
+            _ => return Ok(None),
+        },
+    };
+    // Oh My Posh also loads a config from a URL; only local paths can be checked.
+    if raw.starts_with("http://") || raw.starts_with("https://") {
+        return Ok(Some(raw));
+    }
+    let expanded = match raw.strip_prefix("~/").or_else(|| raw.strip_prefix("~\\")) {
+        Some(rest) => match crate::platform::home_dir() {
+            Some(home) => home.join(rest).to_string_lossy().into_owned(),
+            None => raw.clone(),
+        },
+        None => raw.clone(),
+    };
+    if Path::new(&expanded).exists() {
+        Ok(Some(expanded))
+    } else {
+        Err(expanded)
+    }
+}
+
+/// Turn the stdout of `oh-my-posh print primary` into one statusline row.
+///
+/// Removes OSC sequences other than hyperlinks (the console title Oh My Posh
+/// prints after the prompt, shell integration marks) and readline markers.
+/// A multi-line prompt has its last line (the input line, which holds the
+/// prompt symbol) dropped unless `keep_input_line` is set, and the remaining
+/// lines are joined with a space. Blank lines and trailing whitespace (from
+/// `final_space`) are removed. `None` when nothing visible is left.
+fn flatten_omp_output(raw: &str, keep_input_line: bool) -> Option<String> {
+    let cleaned = crate::ansi::clean_prompt_output(raw);
+    let is_blank = |line: &str| crate::ansi::strip_ansi(line).trim().is_empty();
+    let mut lines: Vec<&str> = cleaned.split('\n').collect();
+    while lines.last().is_some_and(|l| is_blank(l)) {
+        lines.pop();
+    }
+    if !keep_input_line && lines.len() > 1 {
+        lines.pop();
+    }
+    let joined = lines
+        .into_iter()
+        .filter(|l| !is_blank(l))
+        .map(|l| l.trim_end_matches([' ', '\t']))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if is_blank(&joined) {
+        return None;
+    }
+    Some(joined)
+}
+
+/// Render the full Oh My Posh prompt by invoking `oh-my-posh print primary`.
+///
+/// - Returns `None` silently if `disabled` is set in `[cship.omp_prompt]`.
+/// - Returns cached result immediately if cache hit (< 5s old).
+/// - Returns `None` with `tracing::warn!` if the configured config file does not exist.
+/// - Returns `None` silently if the `oh-my-posh` binary is not found.
+/// - Returns `None` with `tracing::warn!` if the subprocess exits non-zero.
+/// - Passes `--shell generic`, which makes Oh My Posh print plain ANSI with no
+///   shell-specific escape wrapping (`%{ %}`, `\[ \]`).
+/// - Passes the session cwd as `--pwd` and as the subprocess working directory.
+/// - Stdin is null and no `--terminal-width` is passed, so Oh My Posh cannot
+///   measure a terminal and lays right-aligned blocks inline instead of padding
+///   them to the terminal width.
+/// - Injects all 9 CSHIP_* environment variables into the subprocess.
+/// - Flattens the output to one line (see [`flatten_omp_output`]).
+pub fn render_omp_prompt(
+    ctx: &crate::context::Context,
+    cfg: &crate::config::CshipConfig,
+) -> Option<String> {
+    let omp_cfg = cfg.omp_prompt.as_ref();
+    if omp_cfg.and_then(|c| c.disabled) == Some(true) {
+        return None;
+    }
+    let keep_input_line = omp_cfg.and_then(|c| c.keep_input_line).unwrap_or(false);
+
+    let transcript_path = ctx.transcript_path.as_deref().map(Path::new);
+    let cache_key = "__omp_prompt__";
+
+    // Cache hit check (before any subprocess)
+    if let Some(tp) = transcript_path
+        && let Some(cached) = crate::cache::read_passthrough(cache_key, tp)
+    {
+        return Some(cached);
+    }
+
+    let config = match resolve_omp_config(omp_cfg.and_then(|c| c.config.as_deref())) {
+        Ok(c) => c,
+        Err(path) => {
+            tracing::warn!("omp_prompt: Oh My Posh config `{path}` not found");
+            return None;
+        }
+    };
+
+    // CWD resolution: workspace.current_dir → ctx.cwd → None (inherit, warn)
+    let cwd = session_cwd(ctx);
+    if cwd.is_none() {
+        tracing::warn!("omp_prompt: no CWD available, subprocess inherits cship's cwd");
+    }
+
+    let mut cmd = Command::new("oh-my-posh");
+    cmd.args(["print", "primary", "--shell=generic"]);
+    if let Some(dir) = cwd {
+        cmd.arg(format!("--pwd={dir}"));
+        cmd.current_dir(dir);
+    }
+    if let Some(c) = &config {
+        cmd.arg(format!("--config={c}"));
+    }
+    cmd.stdin(Stdio::null());
+    cmd.stdout(Stdio::piped());
+    cmd.stderr(Stdio::null());
+
+    inject_cship_env(&mut cmd, ctx, cwd);
+
+    let output = match cmd.output() {
+        Ok(o) => o,
+        Err(_) => return None, // oh-my-posh not found: silent
+    };
+
+    if !output.status.success() {
+        tracing::warn!("omp_prompt: `oh-my-posh print primary` exited with non-zero status");
+        return None;
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let result = flatten_omp_output(&stdout, keep_input_line)?;
 
     // Write to cache for future hits
     if let Some(tp) = transcript_path {
@@ -570,5 +662,106 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
 
         assert_eq!(result, Some("TestModelXYZ".to_string()));
+    }
+
+    #[test]
+    fn test_flatten_omp_output_drops_input_line_and_title() {
+        let raw = "\x1b[34m~/repo\x1b[0m \x1b[32mmain\x1b[0m\n\x1b[35m\u{276f} \x1b[0m\x1b]0;generic in repo\x07";
+        assert_eq!(
+            flatten_omp_output(raw, false),
+            Some("\x1b[34m~/repo\x1b[0m \x1b[32mmain\x1b[0m".to_string())
+        );
+    }
+
+    #[test]
+    fn test_flatten_omp_output_keep_input_line_joins_lines() {
+        let raw = "top\n\u{2570}\u{2500} \u{276f} ";
+        assert_eq!(
+            flatten_omp_output(raw, true),
+            Some("top \u{2570}\u{2500} \u{276f}".to_string())
+        );
+    }
+
+    #[test]
+    fn test_flatten_omp_output_single_line_trims_final_space() {
+        // `final_space` and a trailing newline must not reach the statusline.
+        let raw = "\x1b[31mA\x1b[0m \x1b]0;t\x07\n";
+        assert_eq!(
+            flatten_omp_output(raw, false),
+            Some("\x1b[31mA\x1b[0m".to_string())
+        );
+    }
+
+    #[test]
+    fn test_flatten_omp_output_skips_blank_lines() {
+        // A leading `newline: true` block prints an empty first line.
+        let raw = "\n\x1b[0m\nline one\nline two\n\u{276f} ";
+        assert_eq!(
+            flatten_omp_output(raw, false),
+            Some("line one line two".to_string())
+        );
+    }
+
+    #[test]
+    fn test_flatten_omp_output_empty_is_none() {
+        assert_eq!(flatten_omp_output("\x1b[0m \x1b]0;t\x07", false), None);
+        assert_eq!(flatten_omp_output("", false), None);
+    }
+
+    #[test]
+    fn test_resolve_omp_config_url_and_missing_path() {
+        let _guard = PATH_MUTEX.lock().unwrap();
+        assert_eq!(
+            resolve_omp_config(Some("https://example.com/t.omp.json")),
+            Ok(Some("https://example.com/t.omp.json".to_string()))
+        );
+        assert_eq!(
+            resolve_omp_config(Some("/nonexistent_cship/x.omp.json")),
+            Err("/nonexistent_cship/x.omp.json".to_string())
+        );
+    }
+
+    #[test]
+    fn test_resolve_omp_config_falls_back_to_posh_theme() {
+        let dir = tempfile::tempdir().unwrap();
+        let theme = dir.path().join("t.omp.json");
+        std::fs::write(&theme, "{}").unwrap();
+
+        let _guard = PATH_MUTEX.lock().unwrap();
+        let original = std::env::var("POSH_THEME").ok();
+        unsafe { std::env::set_var("POSH_THEME", &theme) };
+        let from_env = resolve_omp_config(None);
+        unsafe { std::env::remove_var("POSH_THEME") };
+        let unset = resolve_omp_config(None);
+        if let Some(v) = original {
+            unsafe { std::env::set_var("POSH_THEME", v) };
+        }
+
+        assert_eq!(from_env, Ok(Some(theme.to_string_lossy().into_owned())));
+        assert_eq!(unset, Ok(None));
+    }
+
+    #[test]
+    fn test_render_omp_prompt_disabled_is_none() {
+        use crate::config::{CshipConfig, OmpPromptConfig};
+        let cfg = CshipConfig {
+            omp_prompt: Some(OmpPromptConfig {
+                disabled: Some(true),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(render_omp_prompt(&Context::default(), &cfg), None);
+    }
+
+    #[test]
+    fn test_render_omp_prompt_missing_binary_is_none() {
+        use crate::config::CshipConfig;
+        let _guard = PATH_MUTEX.lock().unwrap();
+        let original = std::env::var("PATH").unwrap_or_default();
+        unsafe { std::env::set_var("PATH", "/nonexistent_cship_test_dir") };
+        let result = render_omp_prompt(&Context::default(), &CshipConfig::default());
+        unsafe { std::env::set_var("PATH", &original) };
+        assert!(result.is_none());
     }
 }

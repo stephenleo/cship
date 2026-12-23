@@ -5,6 +5,7 @@ enum Token {
     Native(String),
     Passthrough(String),
     StarshipPrompt,
+    OmpPrompt,
     Literal(String), // bare text preserved verbatim
     StyledSpan { content: String, style: String },
     Fill, // `$fill` — expands to fill remaining horizontal space (right-align)
@@ -68,6 +69,8 @@ fn parse_line(line: &str) -> Vec<Token> {
                         tokens.push(Token::Fill);
                     } else if name == "starship_prompt" {
                         tokens.push(Token::StarshipPrompt);
+                    } else if name == "omp_prompt" {
+                        tokens.push(Token::OmpPrompt);
                     } else if name.starts_with("cship.") {
                         tokens.push(Token::Native(name.to_string()));
                     } else {
@@ -131,6 +134,11 @@ fn line_pieces(line: &str, ctx: &Context, cfg: &CshipConfig) -> Vec<Piece> {
             }
             Token::StarshipPrompt => {
                 if let Some(rendered) = crate::passthrough::render_starship_prompt(ctx, cfg) {
+                    pieces.push(Piece::Text(rendered));
+                }
+            }
+            Token::OmpPrompt => {
+                if let Some(rendered) = crate::passthrough::render_omp_prompt(ctx, cfg) {
                     pieces.push(Piece::Text(rendered));
                 }
             }
@@ -700,6 +708,14 @@ mod tests {
         let tokens = parse_line("$starship_prompt");
         assert_eq!(tokens.len(), 1);
         assert!(matches!(tokens[0], Token::StarshipPrompt));
+    }
+
+    #[test]
+    fn test_parse_line_recognizes_omp_prompt_token() {
+        let tokens = parse_line("$omp_prompt $cship.model");
+        assert_eq!(tokens.len(), 3);
+        assert!(matches!(tokens[0], Token::OmpPrompt));
+        assert!(matches!(&tokens[2], Token::Native(n) if n == "cship.model"));
     }
 
     #[test]

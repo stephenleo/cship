@@ -1168,6 +1168,189 @@ fn test_cache_hit_does_not_spawn_subprocess() {
     );
 }
 
+// ── Oh My Posh prompt passthrough ($omp_prompt) ──────────────────────────
+
+/// Session JSON for `$omp_prompt` tests: `cwd`, `workspace.current_dir` and the
+/// transcript (so the passthrough cache) all live in `dir`.
+fn omp_session_json(dir: &std::path::Path) -> String {
+    let d = dir.to_str().unwrap().replace('\\', "\\\\");
+    format!(
+        r#"{{"session_id":"omp","cwd":"{d}","transcript_path":"{d}/t.jsonl","version":"1.0","model":{{"id":"claude-opus-4-6","display_name":"Opus"}},"workspace":{{"current_dir":"{d}","project_dir":"{d}"}},"cost":{{"total_cost_usd":0.0}}}}"#
+    )
+}
+
+/// Writes a fake `oh-my-posh` into `dir/bin` that records its arguments, working
+/// directory and `$CSHIP_MODEL` into `dir/args.txt`, then runs `body`.
+#[cfg(unix)]
+fn fake_oh_my_posh(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let script = bin.join("oh-my-posh");
+    let record = dir.join("args.txt");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n\
+             for a in \"$@\"; do printf 'arg=%s\\n' \"$a\"; done > '{rec}'\n\
+             printf 'cwd=%s\\nmodel=%s\\n' \"$(pwd -P)\" \"$CSHIP_MODEL\" >> '{rec}'\n\
+             {body}\n",
+            rec = record.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    bin
+}
+
+// Prints a two-line prompt with a console title, `final_space` and the input
+// line, the way `oh-my-posh print primary --shell generic` does.
+#[cfg(unix)]
+const FAKE_OMP_PROMPT: &str = r"printf '\033[34mrepo\033[0m \033[32mmain\033[0m\n\033[35m\342\235\257\033[0m \033]0;generic in repo\007'";
+
+#[cfg(unix)]
+#[test]
+fn test_omp_prompt_renders_flattened_prompt_and_passes_args() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let theme = root.join("theme.omp.json");
+    std::fs::write(&theme, "{}").unwrap();
+    let bin = fake_oh_my_posh(&root, FAKE_OMP_PROMPT);
+    let config = root.join("cship.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[cship]\nlines = [\"$omp_prompt $cship.model\"]\n\n[cship.omp_prompt]\nconfig = '{}'\n",
+            theme.display()
+        ),
+    )
+    .unwrap();
+
+    let output = cship()
+        .args(["--config", config.to_str().unwrap()])
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .write_stdin(omp_session_json(&root))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "\x1b[34mrepo\x1b[0m \x1b[32mmain\x1b[0m Opus\n",
+        "title, input line and trailing space must be stripped"
+    );
+
+    let record = std::fs::read_to_string(root.join("args.txt")).unwrap();
+    let expected = format!(
+        "arg=print\narg=primary\narg=--shell=generic\narg=--pwd={r}\narg=--config={t}\ncwd={r}\nmodel=Opus\n",
+        r = root.display(),
+        t = theme.display()
+    );
+    assert_eq!(record, expected);
+}
+
+#[cfg(unix)]
+#[test]
+fn test_omp_prompt_keep_input_line_joins_all_lines() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let bin = fake_oh_my_posh(&root, FAKE_OMP_PROMPT);
+    let config = root.join("cship.toml");
+    std::fs::write(
+        &config,
+        "[cship]\nlines = [\"$omp_prompt\"]\n\n[cship.omp_prompt]\nkeep_input_line = true\n",
+    )
+    .unwrap();
+
+    let output = cship()
+        .args(["--config", config.to_str().unwrap()])
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env_remove("POSH_THEME")
+        .write_stdin(omp_session_json(&root))
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "\x1b[34mrepo\x1b[0m \x1b[32mmain\x1b[0m \x1b[35m\u{276f}\x1b[0m\n"
+    );
+    // No `[cship.omp_prompt] config` and no POSH_THEME: no --config is passed.
+    let record = std::fs::read_to_string(root.join("args.txt")).unwrap();
+    assert!(!record.contains("--config"), "{record}");
+}
+
+#[cfg(unix)]
+#[test]
+fn test_omp_prompt_nonzero_exit_renders_nothing_but_other_modules() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let bin = fake_oh_my_posh(&root, "printf 'partial'; exit 3");
+    let config = root.join("cship.toml");
+    std::fs::write(
+        &config,
+        "[cship]\nlines = [\"$omp_prompt\", \"$cship.model\"]\n",
+    )
+    .unwrap();
+
+    cship()
+        .args(["--config", config.to_str().unwrap()])
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env_remove("POSH_THEME")
+        .env("RUST_LOG", "warn")
+        .write_stdin(omp_session_json(&root))
+        .assert()
+        .success()
+        .stdout("Opus\n")
+        .stderr(predicate::str::contains("omp_prompt"));
+}
+
+#[cfg(unix)]
+#[test]
+fn test_omp_prompt_missing_config_file_warns_and_skips_subprocess() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let bin = fake_oh_my_posh(&root, FAKE_OMP_PROMPT);
+    let config = root.join("cship.toml");
+    std::fs::write(
+        &config,
+        "[cship]\nlines = [\"$omp_prompt $cship.model\"]\n\n[cship.omp_prompt]\nconfig = '/nonexistent_cship/theme.omp.json'\n",
+    )
+    .unwrap();
+
+    cship()
+        .args(["--config", config.to_str().unwrap()])
+        .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        .env("RUST_LOG", "warn")
+        .write_stdin(omp_session_json(&root))
+        .assert()
+        .success()
+        .stdout(" Opus\n")
+        .stderr(predicate::str::contains("not found"));
+    assert!(!root.join("args.txt").exists(), "oh-my-posh must not run");
+}
+
+#[test]
+fn test_omp_prompt_missing_binary_renders_nothing_and_keeps_other_modules() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    let config = root.join("cship.toml");
+    std::fs::write(
+        &config,
+        "[cship]\nlines = [\"$omp_prompt\", \"$cship.model $omp_prompt$cship.cost\"]\n",
+    )
+    .unwrap();
+
+    cship()
+        .args(["--config", config.to_str().unwrap()])
+        .env("PATH", root.join("no-bin"))
+        .env_remove("POSH_THEME")
+        .env("RUST_LOG", "warn")
+        .write_stdin(omp_session_json(&root))
+        .assert()
+        .success()
+        .stdout("Opus $0.00\n")
+        .stderr(predicate::str::contains("WARN").not());
+}
+
 // ── Story 2.5: Per-module format strings integration tests ────────────────
 
 // AC1 — format style span with context_window.used_percentage

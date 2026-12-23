@@ -124,21 +124,79 @@ pub fn sanitize_control(s: &str) -> String {
 
 /// Strip ANSI escape sequences from a string, returning plain text.
 /// Used by `cship explain` to display module values in a readable table.
+///
+/// Removes CSI sequences (`ESC [ ... <letter>`) and OSC sequences
+/// (`ESC ] ... BEL` or `ESC ] ... ESC \`), so the target of an OSC 8 hyperlink
+/// is not counted as visible text.
 pub fn strip_ansi(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut chars = s.chars().peekable();
     while let Some(c) = chars.next() {
         if c == '\x1b' {
-            if chars.peek() == Some(&'[') {
-                chars.next();
-                for c2 in chars.by_ref() {
-                    if c2.is_ascii_alphabetic() {
-                        break;
+            match chars.peek() {
+                Some('[') => {
+                    chars.next();
+                    for c2 in chars.by_ref() {
+                        if c2.is_ascii_alphabetic() {
+                            break;
+                        }
                     }
                 }
+                Some(']') => {
+                    chars.next();
+                    skip_osc_body(&mut chars);
+                }
+                _ => {}
             }
         } else {
             out.push(c);
+        }
+    }
+    out
+}
+
+/// Consume an OSC body up to and including its terminator (BEL or `ESC \`).
+/// An unterminated sequence consumes the rest of the input.
+fn skip_osc_body(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
+    let mut body = String::new();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x07' => break,
+            '\x1b' if chars.peek() == Some(&'\\') => {
+                chars.next();
+                break;
+            }
+            _ => body.push(c),
+        }
+    }
+    body
+}
+
+/// Clean a shell prompt printed by an external prompt tool (Oh My Posh) so it
+/// can be embedded in a statusline as plain ANSI text.
+///
+/// - OSC sequences are removed (window title, working-directory and shell
+///   integration marks such as OSC 0, 7, 9, 133 and 7777), except OSC 8
+///   hyperlinks, which are kept with their terminator.
+/// - Readline's `\x01` / `\x02` non-printing markers and carriage returns are removed.
+///
+/// SGR colour sequences and newlines are left as they are.
+pub fn clean_prompt_output(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' if chars.peek() == Some(&']') => {
+                chars.next();
+                let body = skip_osc_body(&mut chars);
+                if body == "8" || body.starts_with("8;") {
+                    out.push_str("\x1b]");
+                    out.push_str(&body);
+                    out.push_str("\x1b\\");
+                }
+            }
+            '\x01' | '\x02' | '\r' => {}
+            _ => out.push(c),
         }
     }
     out
@@ -520,5 +578,42 @@ mod tests {
             "unexpected ANSI for 256: {result:?}"
         );
         assert_eq!(result, "text");
+    }
+
+    #[test]
+    fn test_strip_ansi_removes_osc_sequences() {
+        // OSC 8 hyperlink with ST terminators, and an OSC 0 title with BEL.
+        let s = "\x1b]8;;file:/tmp\x1b\\tmp\x1b]8;;\x1b\\ \x1b]0;title\x07end";
+        assert_eq!(strip_ansi(s), "tmp end");
+        assert_eq!(display_width(s), 7);
+    }
+
+    #[test]
+    fn test_clean_prompt_output_removes_title_and_shell_marks() {
+        let s = "\x1b]7777;0\x07\x1b[31mred\x1b[0m\x1b]0;generic in repo\x07 \x1b]9;9;/tmp\x1b\\";
+        assert_eq!(clean_prompt_output(s), "\x1b[31mred\x1b[0m ");
+    }
+
+    #[test]
+    fn test_clean_prompt_output_keeps_hyperlinks() {
+        // A BEL-terminated hyperlink is kept and re-terminated with ST.
+        let s = "\x1b]8;;https://x.dev\x07x\x1b]8;;\x07";
+        assert_eq!(
+            clean_prompt_output(s),
+            "\x1b]8;;https://x.dev\x1b\\x\x1b]8;;\x1b\\"
+        );
+    }
+
+    #[test]
+    fn test_clean_prompt_output_removes_readline_markers_and_cr() {
+        assert_eq!(
+            clean_prompt_output("\x01\x1b[1m\x02bold\r\nnext"),
+            "\x1b[1mbold\nnext"
+        );
+    }
+
+    #[test]
+    fn test_clean_prompt_output_drops_unterminated_osc() {
+        assert_eq!(clean_prompt_output("ok\x1b]0;never ends"), "ok");
     }
 }

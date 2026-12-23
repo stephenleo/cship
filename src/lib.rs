@@ -46,8 +46,8 @@ pub mod uninstall;
 pub mod usage_limits;
 pub mod usage_limits_state;
 
-/// The browser has no `starship` binary to run, so Starship passthrough tokens
-/// and `$starship_prompt` render nothing there.
+/// The browser has no `starship` or `oh-my-posh` binary to run, so Starship
+/// passthrough tokens, `$starship_prompt` and `$omp_prompt` render nothing there.
 #[cfg(target_arch = "wasm32")]
 pub mod passthrough {
     pub fn render_passthrough(_name: &str, _ctx: &crate::context::Context) -> Option<String> {
@@ -55,6 +55,13 @@ pub mod passthrough {
     }
 
     pub fn render_starship_prompt(
+        _ctx: &crate::context::Context,
+        _cfg: &crate::config::CshipConfig,
+    ) -> Option<String> {
+        None
+    }
+
+    pub fn render_omp_prompt(
         _ctx: &crate::context::Context,
         _cfg: &crate::config::CshipConfig,
     ) -> Option<String> {
