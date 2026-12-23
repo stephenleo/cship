@@ -5,6 +5,7 @@
 // page downloads it.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { ansiToHtml } from './ansi-to-html.js'
+import { toBase64Url, fromBase64Url } from './base64url.js'
 import sampleFull from '../../../../tests/fixtures/sample_input_full.json?raw'
 import sampleMinimal from '../../../../tests/fixtures/sample_input_minimal.json?raw'
 import sampleContextWarn from '../../../../tests/fixtures/context_warn.json?raw'
@@ -80,19 +81,6 @@ watch([config, stdin, width, sampleId], () => {
 })
 
 // Share links keep everything in the URL fragment, so nothing reaches a server.
-function toBase64Url(text) {
-  let binary = ''
-  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte)
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
-
-function fromBase64Url(value) {
-  let b64 = value.replace(/-/g, '+').replace(/_/g, '/')
-  while (b64.length % 4) b64 += '='
-  const binary = atob(b64)
-  return new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))
-}
-
 function buildFragment() {
   const params = new URLSearchParams()
   params.set('sample', sampleId.value)
