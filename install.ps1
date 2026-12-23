@@ -167,14 +167,17 @@ if (-not (Test-Path $CONFIG_FILE)) {
 # Claude Code: `claude` on PATH or ~/.claude exists.
 # Codex: `codex` on PATH at $MIN_CODEX or newer (custom status lines first
 # shipped there), or $CODEX_HOME / ~/.codex exists when `codex` is not on PATH.
+# Antigravity CLI: ~/.gemini/antigravity-cli exists (agy creates it on first run).
 $MIN_CODEX = [version]"0.171.0"
 $CODEX_DIR = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $env:USERPROFILE ".codex" }
+$AGY_DIR = Join-Path $env:USERPROFILE ".gemini\antigravity-cli"
 
-# Select-Agents: checkbox menu for Claude Code and Codex, both pre-checked.
+# Select-Agents: checkbox menu for the agents found, all pre-checked.
 # Up/Down or k/j move, Space toggles, Enter confirms (needs at least one
-# checked). Returns @(claude, codex) as booleans.
-function Select-Agents {
-    $names = @("Claude Code", "Codex"); $on = @($true, $true); $cur = 0
+# checked). Returns the checked names.
+function Select-Agents([string[]]$names) {
+    $n = $names.Count
+    $on = @($true) * $n; $cur = 0
     $hint = "↑/↓ move · space toggle · enter confirm"; $hintColor = "DarkGray"
     Write-Host ""
     Write-Line "  ? Configure cship for:" "White"
@@ -184,7 +187,7 @@ function Select-Agents {
     try {
         while ($true) {
             [Console]::SetCursorPosition(0, $top)
-            for ($i = 0; $i -lt 2; $i++) {
+            for ($i = 0; $i -lt $n; $i++) {
                 $mark = if ($on[$i]) { "◉" } else { "◯" }
                 $line = if ($i -eq $cur) { "  ❯ $mark $($names[$i])" } else { "    $mark $($names[$i])" }
                 $line = $line.PadRight([Console]::WindowWidth - 1)
@@ -193,23 +196,23 @@ function Select-Agents {
             $hintLine = "    $hint".PadRight([Console]::WindowWidth - 1)
             Write-Line $hintLine $hintColor
             # Console scrolled while drawing at the bottom: track the new top.
-            $top = [Console]::CursorTop - 3
+            $top = [Console]::CursorTop - ($n + 1)
             $key = [Console]::ReadKey($true)
             switch ($key.Key.ToString()) {
-                "UpArrow" { $cur = 1 - $cur }
-                "DownArrow" { $cur = 1 - $cur }
-                "K" { $cur = 1 - $cur }
-                "J" { $cur = 1 - $cur }
+                "UpArrow" { $cur = ($cur + $n - 1) % $n }
+                "DownArrow" { $cur = ($cur + 1) % $n }
+                "K" { $cur = ($cur + $n - 1) % $n }
+                "J" { $cur = ($cur + 1) % $n }
                 "Spacebar" { $on[$cur] = -not $on[$cur] }
                 "Enter" {
-                    if ($on[0] -or $on[1]) {
+                    if ($on -contains $true) {
                         # Collapse the menu (blank line, question, items, hint) to one summary line.
                         $blank = " " * ([Console]::WindowWidth - 1)
-                        for ($row = $top - 2; $row -lt $top + 3; $row++) { [Console]::SetCursorPosition(0, $row); Write-Host $blank }
+                        for ($row = $top - 2; $row -lt $top + $n + 1; $row++) { [Console]::SetCursorPosition(0, $row); Write-Host $blank }
                         [Console]::SetCursorPosition(0, $top - 2)
-                        $picked = @(); for ($i = 0; $i -lt 2; $i++) { if ($on[$i]) { $picked += $names[$i] } }
+                        $picked = @(); for ($i = 0; $i -lt $n; $i++) { if ($on[$i]) { $picked += $names[$i] } }
                         Write-Ok ("Configure cship for: " + ($picked -join ", "))
-                        return @($on[0], $on[1])
+                        return , $picked
                     }
                     $hint = "Select at least one agent (space toggles)"; $hintColor = "Yellow"
                 }
@@ -219,6 +222,12 @@ function Select-Agents {
         # Runs on Ctrl-C too, so the cursor is never left hidden.
         [Console]::CursorVisible = $cursorWas
     }
+}
+
+# Join-Names: "A", "A and B", or "A, B and C".
+function Join-Names([string[]]$names) {
+    if ($names.Count -le 1) { return ($names -join "") }
+    return (($names[0..($names.Count - 2)] -join ", ") + " and " + $names[-1])
 }
 
 Write-Section "Configure agents"
@@ -242,21 +251,56 @@ if ($codexCmd) {
     $hasCodex = $true
 }
 
+$hasAgy = Test-Path $AGY_DIR
+
+$found = @()
+if ($hasClaude) { $found += "Claude Code" }
+if ($hasCodex) { $found += "Codex" }
+if ($hasAgy) { $found += "Antigravity CLI" }
 $setupClaude = $hasClaude
 $setupCodex = $hasCodex
-if ($hasClaude -and $hasCodex) {
-    Write-Ok "Found Claude Code and Codex"
-    if (-not $Yes -and $INTERACTIVE -and -not [Console]::IsOutputRedirected) {
-        $setupClaude, $setupCodex = Select-Agents
-    }
-} elseif ($hasClaude) {
-    Write-Ok "Found Claude Code"
-} elseif ($hasCodex) {
-    Write-Ok "Found Codex"
-} else {
-    Write-Warn "No Claude Code or Codex installation found. To wire cship up later:"
+$setupAgy = $hasAgy
+if ($found.Count -eq 0) {
+    Write-Warn "No Claude Code, Codex or Antigravity CLI installation found. To wire cship up later:"
     Write-Info 'Claude Code: add "statusLine": {"type": "command", "command": "cship"} to ~/.claude/settings.json'
     Write-Info "Codex ($MIN_CODEX+): run 'cship codex-setup'"
+    Write-Info "Antigravity CLI: add the same statusLine to ~/.gemini/antigravity-cli/settings.json"
+} else {
+    Write-Ok "Found $(Join-Names $found)"
+    if ($found.Count -gt 1 -and -not $Yes -and $INTERACTIVE -and -not [Console]::IsOutputRedirected) {
+        $picked = Select-Agents $found
+        $setupClaude = $picked -contains "Claude Code"
+        $setupCodex = $picked -contains "Codex"
+        $setupAgy = $picked -contains "Antigravity CLI"
+    }
+}
+
+# Add-StatusLine: add the cship statusLine to a JSON settings file whose
+# directory exists, creating the file if needed and never replacing a
+# statusLine the user already set (same as install.sh).
+function Add-StatusLine([string]$label, [string]$path) {
+    if (-not (Test-Path $path)) {
+        $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::WriteAllText($path, '{"statusLine": {"type": "command", "command": "cship"}}', $utf8NoBom)
+        Write-Ok "${label}: created $(Format-Path $path) with statusLine"
+        return
+    }
+    try {
+        $json = Get-Content $path -Raw | ConvertFrom-Json
+    } catch {
+        Write-Warn "${label}: could not update $(Format-Path $path) (invalid JSON) - add statusLine manually."
+        return
+    }
+    if ($null -eq $json) { $json = [PSCustomObject]@{} }
+    if ($json.PSObject.Properties["statusLine"]) {
+        Write-Info "${label}: statusLine already set in $(Format-Path $path), left as is"
+    } else {
+        $statusLineValue = [PSCustomObject]@{ type = "command"; command = "cship" }
+        $json | Add-Member -NotePropertyName "statusLine" -NotePropertyValue $statusLineValue
+        $utf8NoBom = New-Object System.Text.UTF8Encoding $false
+        [System.IO.File]::WriteAllText($path, ($json | ConvertTo-Json -Depth 100), $utf8NoBom)
+        Write-Ok "${label}: statusLine added to $(Format-Path $path)"
+    }
 }
 
 # --- Claude Code: register statusline in settings.json ---
@@ -264,23 +308,8 @@ if ($setupClaude) {
     $claudeDir = Split-Path $SETTINGS
     if (-not (Test-Path $claudeDir)) {
         Write-Info "Claude Code: $(Format-Path $claudeDir) not found - skipped. Sign in to Claude Code first, then re-run this script."
-    } elseif (-not (Test-Path $SETTINGS)) {
-        # Create minimal settings.json — $claudeDir already exists (checked above)
-        $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-        [System.IO.File]::WriteAllText($SETTINGS, '{"statusLine": {"type": "command", "command": "cship"}}', $utf8NoBom)
-        Write-Ok "Claude Code: created $(Format-Path $SETTINGS) with statusLine"
     } else {
-        $json = Get-Content $SETTINGS -Raw | ConvertFrom-Json
-        if ($json.PSObject.Properties["statusLine"]) {
-            # Same as install.sh: never replace a statusLine the user already set.
-            Write-Info "Claude Code: statusLine already set in $(Format-Path $SETTINGS), left as is"
-        } else {
-            $statusLineValue = [PSCustomObject]@{ type = "command"; command = "cship" }
-            $json | Add-Member -NotePropertyName "statusLine" -NotePropertyValue $statusLineValue
-            $utf8NoBom = New-Object System.Text.UTF8Encoding $false
-            [System.IO.File]::WriteAllText($SETTINGS, ($json | ConvertTo-Json -Depth 100), $utf8NoBom)
-            Write-Ok "Claude Code: statusLine added to $(Format-Path $SETTINGS)"
-        }
+        Add-StatusLine "Claude Code" $SETTINGS
     }
 }
 
@@ -295,14 +324,21 @@ if ($setupCodex) {
     }
 }
 
+# --- Antigravity CLI: register statusline in its settings.json ---
+# agy reads the same statusLine command as Claude Code.
+if ($setupAgy) {
+    Add-StatusLine "Antigravity CLI" (Join-Path $AGY_DIR "settings.json")
+}
+
 # --- Summary ---
 $configured = @()
 if ($setupClaude) { $configured += "Claude Code" }
 if ($setupCodex) { $configured += "Codex" }
+if ($setupAgy) { $configured += "Antigravity CLI" }
 Write-Host ""
 Write-Line "Done — cship $tag installed" "Green"
 Write-Info ("Configured: " + $(if ($configured) { $configured -join ", " } else { "nothing yet (see above)" }))
 Write-Info "Config:     $(Format-Path $CONFIG_FILE)"
 Write-Info "Docs:       https://cship.dev"
 Write-Info "Check:      cship explain"
-if ($configured) { Write-Info "Next:       restart $($configured -join ' and ') to load the status line" }
+if ($configured) { Write-Info "Next:       restart $(Join-Names $configured) to load the status line" }
