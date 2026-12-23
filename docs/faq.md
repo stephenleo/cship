@@ -189,6 +189,12 @@ Yes. cship connects to Codex's custom status line as an MCP server with `codex m
 
 ---
 
+## Does cship work with Antigravity CLI?
+
+Yes. Add `"statusLine": {"type": "command", "command": "cship"}` to `~/.gemini/antigravity-cli/settings.json` and restart agy. cship detects agy from its session JSON, reads effort, cost, quota and compactions from agy's own fields, and never uses the Claude login there, so `$cship.usage_limits` shows agy's quota rather than Claude's. See [Antigravity CLI](/antigravity) for which quota buckets are shown and what differs from Claude Code.
+
+---
+
 ## Can I see cship in the Claude Desktop app? {#desktop-app}
 
 Yes, experimentally, with the `cship-desktop` plugin (`/plugin install cship-desktop@cship`). The Desktop Code tab has no terminal and doesn't show your `statusLine`, so the plugin runs `cship` with the session's model, effort, context window, cost and transcript, and draws the output as a band above the prompt. In a terminal it draws nothing. Differences from the terminal:

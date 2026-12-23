@@ -67,7 +67,7 @@ Each of these projects does some things CShip does not; the table covers the poi
 curl -fsSL https://cship.dev/install.sh | bash
 ```
 
-Auto-detects your OS and architecture (macOS arm64/x86_64, Linux x86_64/aarch64), downloads the binary to `~/.local/bin/cship`, creates a starter config at `~/.config/cship.toml` (the `default` preset, unless the file already exists), and wires cship into the coding agents it finds: the `statusLine` entry in `~/.claude/settings.json` for Claude Code (only when that file already exists), and the status line provider in `~/.codex/config.toml` for [Codex](https://cship.dev/codex) 0.171.0+. With both installed, it asks which to configure (both by default; every agent found when run non-interactively).
+Auto-detects your OS and architecture (macOS arm64/x86_64, Linux x86_64/aarch64), downloads the binary to `~/.local/bin/cship`, creates a starter config at `~/.config/cship.toml` (the `default` preset, unless the file already exists), and wires cship into the coding agents it finds: the `statusLine` entry in `~/.claude/settings.json` for Claude Code (only when that file already exists), the status line provider in `~/.codex/config.toml` for [Codex](https://cship.dev/codex) 0.171.0+, and the `statusLine` entry in `~/.gemini/antigravity-cli/settings.json` for [Antigravity CLI](/antigravity) when that directory exists. With more than one installed, it asks which to configure (all of them by default; every agent found when run non-interactively).
 
 ::: details Optional dependencies (Starship, libsecret-tools)
 [Starship](https://starship.rs) powers passthrough modules, and `libsecret-tools` on Linux is a keyring fallback for usage limits. The installer handles them as follows:
@@ -88,7 +88,7 @@ Run this one-liner in PowerShell (5.1 or later):
 irm https://cship.dev/install.ps1 | iex
 ```
 
-Installs to `%USERPROFILE%\.local\bin\cship.exe`, writes config to `%USERPROFILE%\.config\cship.toml`, and registers the statusline in `%USERPROFILE%\.claude\settings.json` and/or Codex's `%USERPROFILE%\.codex\config.toml`, the same way.
+Installs to `%USERPROFILE%\.local\bin\cship.exe`, writes config to `%USERPROFILE%\.config\cship.toml`, and registers the statusline in `%USERPROFILE%\.claude\settings.json`, Codex's `%USERPROFILE%\.codex\config.toml` and/or Antigravity CLI's `%USERPROFILE%\.gemini\antigravity-cli\settings.json`, the same way.
 
 > You can inspect the script before running: [install.ps1](https://cship.dev/install.ps1)
 
