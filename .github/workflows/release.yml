@@ -157,6 +157,45 @@ jobs:
           body_path: /tmp/release-notes.md
           generate_release_notes: true
 
+  homebrew:
+    name: Update Homebrew formula
+    needs: release
+    if: "!cancelled() && needs.release.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Rewrite Formula/cship.rb from the published assets
+        env:
+          TAG: ${{ github.event.inputs.version || github.ref_name }}
+        run: scripts/update-homebrew-formula.sh "$TAG"
+      - name: Open a pull request against main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.inputs.version || github.ref_name }}
+        run: |
+          if git diff --quiet -- Formula/cship.rb; then
+            echo "Formula/cship.rb already points at $TAG"
+            exit 0
+          fi
+          BRANCH="homebrew/cship-$TAG"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git commit -m "chore(homebrew): update formula to $TAG" -- Formula/cship.rb
+          git push --force origin "$BRANCH"
+          if [ "$(gh pr list --head "$BRANCH" --state open --json number --jq length)" != "0" ]; then
+            echo "A pull request for $BRANCH is already open"
+            exit 0
+          fi
+          gh pr create --base main --head "$BRANCH" \
+            --title "chore(homebrew): update formula to $TAG" \
+            --body "Points \`Formula/cship.rb\` at the $TAG release assets and updates their sha256 checksums, written by \`scripts/update-homebrew-formula.sh $TAG\` in the Release workflow. Pull requests opened with the workflow token do not start other workflows, so close and reopen this one to run CI."
+
   publish:
     name: Publish to crates.io
     needs: release

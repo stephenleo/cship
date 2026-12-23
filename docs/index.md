@@ -42,7 +42,7 @@ curl -fsSL https://cship.dev/install.sh | bash   # binary, starter config, Claud
 cship explain                                    # preview every module against a sample session
 ```
 
-Then open a new Claude Code session. The installer adds the cship `statusLine` to `~/.claude/settings.json` when that file exists (on Windows it also creates the file when `~/.claude` exists); otherwise it prints the line to add yourself. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`; with Nix, `nix profile install github:stephenleo/cship`. Details are under [Install](#install-curl).
+Then open a new Claude Code session. The installer adds the cship `statusLine` to `~/.claude/settings.json` when that file exists (on Windows it also creates the file when `~/.claude` exists); otherwise it prints the line to add yourself. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`; with Nix, `nix profile install github:stephenleo/cship`; with Homebrew, `brew install stephenleo/cship/cship` after tapping the repo. Details are under [Install](#install-curl).
 
 To try configs before installing anything, open the [Playground](/playground), which runs cship in your browser.
 
@@ -157,6 +157,17 @@ home.packages = [ inputs.cship.packages.${pkgs.stdenv.hostPlatform.system}.defau
 ```
 
 The flake builds cship from source for Linux (x86_64, aarch64) and Apple silicon macOS, so the first run compiles it. Then add the `statusLine` entry to your Claude Code `settings.json` as shown for `cargo` above.
+
+### Homebrew {#install-homebrew}
+
+The formula lives in this repository, so tap it by URL:
+
+```sh
+brew tap stephenleo/cship https://github.com/stephenleo/cship
+brew install stephenleo/cship/cship
+```
+
+It installs the prebuilt release binary for your OS and CPU (macOS arm64/x86_64, Linux x86_64/aarch64), so no Rust toolchain is needed. `brew update && brew upgrade cship` moves to a new release once the formula has been updated for it. Homebrew does not write a config or touch your Claude Code settings, so create a starter config with `cship preset default -o ~/.config/cship.toml` and add the `statusLine` entry to your Claude Code `settings.json` as shown for `cargo` above.
 
 ## Nerd Fonts (optional)
 

@@ -150,6 +150,17 @@ home.packages = [ inputs.cship.packages.${pkgs.stdenv.hostPlatform.system}.defau
 
 The flake builds cship from source for Linux (x86_64, aarch64) and Apple silicon macOS, so the first run compiles it. Then add the `statusLine` entry to your Claude Code `settings.json` as shown for `cargo` above.
 
+### 🍺 Method 4: Homebrew (macOS / Linux)
+
+The formula lives in this repository, so tap it by URL:
+
+```sh
+brew tap stephenleo/cship https://github.com/stephenleo/cship
+brew install stephenleo/cship/cship
+```
+
+It installs the prebuilt release binary for your OS and CPU (macOS arm64/x86_64, Linux x86_64/aarch64), so no Rust toolchain is needed. `brew update && brew upgrade cship` moves to a new release once the formula has been updated for it. Homebrew does not write a config or touch your Claude Code settings, so create a starter config with `cship preset default -o ~/.config/cship.toml` and add the `statusLine` entry to your Claude Code `settings.json` as shown for `cargo` above.
+
 ## ⚙️ Configuration
 
 - The default config file is `~/.config/cship.toml` (on Windows: `%USERPROFILE%\.config\cship.toml`).
