@@ -96,6 +96,7 @@ test('no link when nothing in the layout renders in the browser', () => {
   assert.equal(playgroundConfig('[cship.account.labels]\n"Org" = "work"\n'), null)
   assert.equal(playgroundConfig('[cship.compactions]\nsymbol = "x"\n'), null)
   assert.equal(playgroundConfig('[cship.starship_prompt]\ndisabled = false\n'), null)
+  assert.equal(playgroundConfig('[cship.omp_prompt]\ndisabled = false\n'), null)
   assert.equal(playgroundConfig('[cship]\nlines = ["$directory $git_branch"]\n'), null)
   assert.equal(playgroundConfig('[cship]\nlines = ["$cship.account"]\n'), null)
   assert.equal(rendersInBrowser('cship.compactions.auto'), false)
