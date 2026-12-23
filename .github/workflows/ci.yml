@@ -20,15 +20,21 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Clippy (wasm32)
         run: cargo clippy -p cship -p cship-wasm --lib --target wasm32-unknown-unknown -- -D warnings
-      - name: Build
-        run: cargo build -p cship-wasm --target wasm32-unknown-unknown --release
+      - name: Install wasm-bindgen-cli
+        run: |
+          version=$(sed -n 's/^wasm-bindgen *= *"=\(.*\)"$/\1/p' wasm/Cargo.toml)
+          if [ "$(wasm-bindgen --version 2>/dev/null | cut -d' ' -f2)" != "$version" ]; then
+            cargo install wasm-bindgen-cli --version "$version" --locked
+          fi
+      - name: Build the playground's wasm renderer
+        run: wasm/build.sh
       - name: Setup Node 20
         uses: actions/setup-node@v6
         with:
           node-version: '20'
           cache: 'npm'
           cache-dependency-path: docs/package-lock.json
-      - name: Docs link tests (render checks need wasm-bindgen and run in docs.yml)
+      - name: Docs link tests, including a wasm render of every linked config
         working-directory: docs
         run: npm ci && npm test
 

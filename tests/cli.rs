@@ -2499,6 +2499,34 @@ fn test_antigravity_skips_oauth_account_lookup() {
 }
 
 #[test]
+fn test_antigravity_explain_sample_file_applies_host_fallbacks() {
+    // With no piped stdin, explain reads ~/.config/cship/sample-context.json. That path
+    // must detect the host and apply agy's field fallbacks like piped stdin does.
+    let home = isolated_config_dir();
+    let sample_dir = home.join(".config").join("cship");
+    std::fs::create_dir_all(&sample_dir).unwrap();
+    std::fs::copy(AGY_INPUT, sample_dir.join("sample-context.json")).unwrap();
+    let out = cship()
+        .args(["--config", AGY_CONFIG, "explain"])
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("CLAUDE_CONFIG_DIR", &home)
+        .env("CLAUDE_HOME", &home)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("$0.42"),
+        "agy cost.total_usd fallback missing: {stdout}"
+    );
+    assert!(
+        stdout.contains("under Antigravity CLI only the host's own limits are shown"),
+        "{stdout}"
+    );
+}
+
+#[test]
 fn test_antigravity_explain_names_host_instead_of_probing_credentials() {
     let stdin = std::fs::read_to_string(AGY_INPUT).unwrap();
     let mut v: serde_json::Value = serde_json::from_str(&stdin).unwrap();
