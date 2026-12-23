@@ -5,7 +5,7 @@ const base = '/'
 const siteUrl = 'https://cship.dev'
 const ogTitle = 'CShip: a beautiful, fully customizable statusline for Claude Code'
 const ogDescription =
-  'Starship-style TOML config, Starship module passthrough, cost, context and usage-limit thresholds, in a native Rust binary. Works with Claude Code and the Codex CLI.'
+  'Starship-style TOML config, Starship module passthrough, cost, context and usage-limit thresholds, in a native Rust binary. Works with Claude Code, the Codex CLI and the Antigravity CLI.'
 
 export default defineConfig({
   title: 'CShip',
@@ -73,6 +73,7 @@ export default defineConfig({
         items: [
           { text: 'Starship Passthrough', link: '/passthrough' },
           { text: 'Codex CLI', link: '/codex' },
+          { text: 'Antigravity CLI', link: '/antigravity' },
         ],
       },
       {

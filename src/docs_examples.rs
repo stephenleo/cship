@@ -19,6 +19,10 @@ use serde_json::Value as Json;
 /// Every Markdown file whose TOML blocks are checked.
 const DOCS: &[(&str, &str)] = &[
     ("README.md", include_str!("../README.md")),
+    (
+        "docs/antigravity.md",
+        include_str!("../docs/antigravity.md"),
+    ),
     ("docs/codex.md", include_str!("../docs/codex.md")),
     (
         "docs/configuration.md",
