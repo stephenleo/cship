@@ -125,7 +125,7 @@ fn load_context(reader: impl std::io::Read) -> (crate::context::Context, Vec<Str
         let sample_path = std::path::Path::new(&home).join(SAMPLE_CONTEXT_PATH);
         if sample_path.exists() {
             if let Ok(content) = std::fs::read_to_string(&sample_path)
-                && let Ok(ctx) = serde_json::from_str(&content)
+                && let Ok(ctx) = crate::context::from_reader(content.as_bytes())
             {
                 return (ctx, notes);
             }

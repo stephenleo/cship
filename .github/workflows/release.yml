@@ -160,7 +160,8 @@ jobs:
   homebrew:
     name: Update Homebrew formula
     needs: release
-    if: "!cancelled() && needs.release.result == 'success'"
+    # The formula script takes X.Y.Z only, so prereleases such as v2.3.0-rc.1 skip this job.
+    if: "!cancelled() && needs.release.result == 'success' && !contains(github.event.inputs.version || github.ref_name, '-')"
     runs-on: ubuntu-latest
     permissions:
       contents: write
