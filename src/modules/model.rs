@@ -263,6 +263,7 @@ mod tests {
             model: Some(Model {
                 id: Some(id.to_string()),
                 display_name: Some(display_name.to_string()),
+                ..Default::default()
             }),
             ..Default::default()
         }
@@ -336,6 +337,7 @@ mod tests {
             model: Some(Model {
                 id: Some("claude-future-99".to_string()),
                 display_name: Some("Future".to_string()),
+                ..Default::default()
             }),
             ..Default::default()
         };
@@ -352,6 +354,7 @@ mod tests {
             model: Some(Model {
                 id: None,
                 display_name: Some("Opus".to_string()),
+                ..Default::default()
             }),
             ..Default::default()
         };

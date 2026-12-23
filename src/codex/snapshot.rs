@@ -206,6 +206,7 @@ impl StatuslineState {
                 Some(Model {
                     id: m.id,
                     display_name: m.display_name,
+                    ..Default::default()
                 }),
                 m.reasoning_level.map(|level| Effort { level: Some(level) }),
             ),

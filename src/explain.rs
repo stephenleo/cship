@@ -259,7 +259,7 @@ fn usage_limits_hint_from_cache(
 
 fn error_hint_for(
     name: &str,
-    _ctx: &crate::context::Context,
+    ctx: &crate::context::Context,
     cfg: &crate::config::CshipConfig,
 ) -> (String, String) {
     let top = name.strip_prefix("cship.").unwrap_or(name);
@@ -285,6 +285,15 @@ fn error_hint_for(
             "context_window data absent from Claude Code context (may be absent early in a session)".into(),
             "Ensure Claude Code is running. Context window data appears after the first API response.".into(),
         ),
+        "compactions"
+            if ctx.host == crate::context::Host::Antigravity
+                && matches!(top, "compactions.auto" | "compactions.manual") =>
+        {
+            (
+                "Antigravity CLI does not record whether a compaction was auto or manual".into(),
+                "Use `$cship.compactions` for the total instead.".into(),
+            )
+        }
         "compactions" => (
             "no compactions in this session yet, or transcript_path absent".into(),
             "Nothing is wrong if the session has not been compacted: the token stays hidden at 0. Set `show_zero = true` under [cship.compactions] to always show it.".into(),
@@ -334,6 +343,15 @@ fn error_hint_for(
                 )
             }
         }
+        "usage_limits" if !ctx.host.has_claude_credentials() => {
+            // No credential probe: the render path skips the OAuth lookup under
+            // a non-Claude host, so its state can't be the cause.
+            let host = ctx.host.name();
+            (
+                format!("usage_limits returned no data: under {host} only the host's own limits are shown, and the session JSON had none for this token"),
+                format!("The Claude usage API is skipped under {host}. Per-model and extra-usage tokens have no {host} source; the 5h/7d windows show only when {host} reports them."),
+            )
+        }
         "usage_limits" if crate::modules::usage_limits::third_party_provider().is_some() => {
             // No credential probe: the render path skips the OAuth lookup for a
             // third-party provider session, so its state can't be the cause.
@@ -382,8 +400,15 @@ fn error_hint_for(
                     "Check the CSHIP_ACCOUNT value passed by your launcher; it must be compact JSON matching the account profile shape (e.g. organization_name, account_display_name).".into(),
                 );
             }
-            // The render path skips the OAuth lookup for a third-party provider
-            // session, so credential state can't be the cause.
+            // The render path skips the OAuth lookup under a non-Claude host or a
+            // third-party provider session, so credential state can't be the cause.
+            if !ctx.host.has_claude_credentials() {
+                let host = ctx.host.name();
+                return (
+                    format!("account returned no data: under {host} the Claude account lookup is skipped"),
+                    "The Claude login describes a different account here. Set CSHIP_ACCOUNT to show an account.".into(),
+                );
+            }
             if let Some(provider) = crate::modules::usage_limits::third_party_provider() {
                 return (
                     format!("account returned no data: this session uses {provider}, so the OAuth account lookup is skipped"),

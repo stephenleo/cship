@@ -1128,6 +1128,42 @@ fn test_codex_host_ignores_oauth_data() {
 }
 
 #[test]
+fn test_antigravity_host_ignores_oauth_data() {
+    // Under Antigravity CLI the quota buckets are the only source: OAuth data
+    // belongs to the Claude account and must not fill in any window.
+    let _full = FullDataGuard::set(UsageLimitsData {
+        five_hour_pct: 62.0,
+        seven_day_pct: 10.0,
+        ..Default::default()
+    });
+    let ctx = crate::context::from_reader(
+        br#"{"product":"antigravity","model":{"id":"gemini-4-hydrogen"},
+            "quota":{"gemini-weekly":{"remaining_fraction":0.25}}}"#
+            .as_slice(),
+    )
+    .unwrap();
+    assert_eq!(ctx.host, crate::context::Host::Antigravity);
+    let data = resolve_data_uncached(&ctx, &CshipConfig::default()).unwrap();
+    assert_eq!(data.seven_day_pct, 75.0);
+    assert!(
+        data.five_hour_absent,
+        "OAuth 5h must not leak into Antigravity"
+    );
+    assert_eq!(
+        full_data_calls(),
+        0,
+        "OAuth path must not run under Antigravity"
+    );
+
+    let no_quota = Context {
+        host: crate::context::Host::Antigravity,
+        ..Default::default()
+    };
+    assert!(resolve_data_uncached(&no_quota, &CshipConfig::default()).is_none());
+    assert_eq!(full_data_calls(), 0);
+}
+
+#[test]
 fn test_merge_hides_five_hour_when_both_sources_lack_it() {
     let (_dir, ctx) = ctx_without_five_hour();
     let _full = FullDataGuard::set(UsageLimitsData {

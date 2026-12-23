@@ -10,18 +10,24 @@
 //! - `$cship.compactions`: total, rendered through `format` (`{total}`, `{auto}`, `{manual}`)
 //! - `$cship.compactions.auto` / `$cship.compactions.manual`: one count each
 //!
+//! Under Antigravity CLI the transcript is agy's own JSONL, where each compaction
+//! is a step with top-level `"type":"CHECKPOINT"`. It records no trigger, so only
+//! the total is known there and the `.auto` / `.manual` tokens render nothing.
+//!
 //! The transcript is scanned line by line with a substring prefilter, so only lines
-//! containing `compact_boundary` are JSON-parsed.
+//! containing `compact_boundary` (or `CHECKPOINT` under Antigravity) are JSON-parsed.
 
 use std::collections::HashSet;
 use std::io::BufRead;
 
 use crate::config::{CompactionsConfig, CshipConfig, SubfieldConfig};
-use crate::context::Context;
+use crate::context::{Context, Host};
 
 const DEFAULT_FORMAT: &str = "{total}";
 const DEFAULT_SYMBOL: &str = "↻ ";
 const NEEDLE: &str = "compact_boundary";
+/// Step type of a compaction in Antigravity CLI's transcript.
+const CHECKPOINT: &str = "CHECKPOINT";
 const READ_BUF_BYTES: usize = 256 * 1024;
 
 /// Compaction counts for one transcript.
@@ -43,6 +49,39 @@ struct BoundaryLine {
 #[derive(serde::Deserialize)]
 struct CompactMetadata {
     trigger: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct StepLine {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+}
+
+/// Count Antigravity CLI compactions: lines whose top-level `type` is
+/// `CHECKPOINT`. The steps carry no trigger, so `auto` and `manual` stay 0.
+/// Malformed lines and lines that only mention `CHECKPOINT` are ignored.
+pub(crate) fn count_checkpoints<R: BufRead>(mut reader: R) -> std::io::Result<Counts> {
+    let mut counts = Counts::default();
+    let mut line: Vec<u8> = Vec::with_capacity(16 * 1024);
+    loop {
+        line.clear();
+        if reader.read_until(b'\n', &mut line)? == 0 {
+            break;
+        }
+        let Ok(text) = std::str::from_utf8(&line) else {
+            continue;
+        };
+        if !text.contains(CHECKPOINT) {
+            continue;
+        }
+        let Ok(entry) = serde_json::from_str::<StepLine>(text) else {
+            continue;
+        };
+        if entry.kind.as_deref() == Some(CHECKPOINT) {
+            counts.total += 1;
+        }
+    }
+    Ok(counts)
 }
 
 /// Count unique `compact_boundary` entries in a JSONL stream.
@@ -111,20 +150,20 @@ fn load_counts(ctx: &Context) -> Option<Counts> {
     };
     // The key includes length and mtime so a transcript that grew between two
     // reads on the same thread (tests, long-lived workers) is scanned again.
-    let key = (path.to_string(), file_stamp(path));
+    let key = (path.to_string(), ctx.host, file_stamp(path));
     if let Some((cached_key, counts)) = COUNTS_CACHE.with(|c| c.borrow().clone())
         && cached_key == key
     {
         return counts;
     }
-    let counts = scan_transcript(path);
+    let counts = scan_transcript(path, ctx.host);
     COUNTS_CACHE.with(|c| *c.borrow_mut() = Some((key, counts)));
     counts
 }
 
 type Stamp = Option<(u64, Option<std::time::SystemTime>)>;
-/// Transcript path and stamp, with the counts scanned for them.
-type CachedCounts = ((String, Stamp), Option<Counts>);
+/// Transcript path, host and stamp, with the counts scanned for them.
+type CachedCounts = ((String, Host, Stamp), Option<Counts>);
 
 fn file_stamp(path: &str) -> Stamp {
     std::fs::metadata(path)
@@ -141,7 +180,7 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-fn scan_transcript(path: &str) -> Option<Counts> {
+fn scan_transcript(path: &str, host: Host) -> Option<Counts> {
     let file = match std::fs::File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -153,7 +192,13 @@ fn scan_transcript(path: &str) -> Option<Counts> {
             return None;
         }
     };
-    match count_compactions(std::io::BufReader::with_capacity(READ_BUF_BYTES, file)) {
+    let reader = std::io::BufReader::with_capacity(READ_BUF_BYTES, file);
+    let counted = if host == Host::Antigravity {
+        count_checkpoints(reader)
+    } else {
+        count_compactions(reader)
+    };
+    match counted {
         Ok(c) => Some(c),
         Err(e) => {
             tracing::warn!("cship.compactions: cannot read transcript {path}: {e}");
@@ -255,6 +300,12 @@ fn render_sub(
     {
         return None;
     }
+    if ctx.host == Host::Antigravity {
+        tracing::warn!(
+            "cship.compactions.{name}: Antigravity CLI does not record whether a compaction was auto or manual"
+        );
+        return None;
+    }
     let counts = load_counts(ctx)?;
     render_sub_count(count_of(counts), name, c_cfg, sub_cfg)
 }
@@ -300,6 +351,63 @@ mod tests {
             transcript_path: Some(path.to_str().unwrap().to_string()),
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn test_counts_antigravity_checkpoints() {
+        let s = [
+            r#"{"step_index":0,"source":"USER","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>explain CHECKPOINT steps</USER_REQUEST>"}"#,
+            r#"{"step_index":1,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE"}"#,
+            r#"{"step_index":2,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE"}"#,
+            r#"{"step_index":3,"source":"SYSTEM","type":"CHECKPOINT","status":"DONE"}"#,
+            r#"{"type":"CHECKPOINT""#, // truncated line
+            r#"{"type":["CHECKPOINT"]}"#, // not a string
+            "",
+        ]
+        .join("\n");
+        let counts = count_checkpoints(Cursor::new(s.as_bytes())).unwrap();
+        assert_eq!(
+            counts,
+            Counts {
+                total: 2,
+                auto: 0,
+                manual: 0
+            }
+        );
+        // Claude's counter ignores agy steps, and agy's ignores Claude boundaries.
+        assert_eq!(count(&s), Counts::default());
+        let claude = boundary("b1", "auto");
+        assert_eq!(
+            count_checkpoints(Cursor::new(claude.as_bytes())).unwrap(),
+            Counts::default()
+        );
+    }
+
+    #[test]
+    fn test_antigravity_render_counts_checkpoints_and_hides_split() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("transcript.jsonl");
+        std::fs::write(
+            &path,
+            format!(
+                "{}\n{}\n",
+                r#"{"step_index":4,"type":"CHECKPOINT"}"#,
+                boundary("b1", "manual")
+            ),
+        )
+        .unwrap();
+        let mut ctx = ctx_for(&path);
+        ctx.host = Host::Antigravity;
+        let cfg = cfg_with(CompactionsConfig {
+            show_zero: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(render(&ctx, &cfg).as_deref(), Some("↻ 1"));
+        assert_eq!(render_auto(&ctx, &cfg), None);
+        assert_eq!(render_manual(&ctx, &cfg), None);
+        // Same file under Claude Code: only the compact_boundary counts.
+        ctx.host = Host::ClaudeCode;
+        assert_eq!(render_manual(&ctx, &cfg).as_deref(), Some("1"));
     }
 
     #[test]

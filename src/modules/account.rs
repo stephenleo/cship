@@ -9,7 +9,7 @@
 //! 2. Resolve the account profile via [`resolve_profile`] — preferring a
 //!    launcher-provided account from the `CSHIP_ACCOUNT` env var, else the
 //!    keychain token → OAuth `/api/oauth/profile` fetch (fingerprint-gated and cached).
-//!    Skipped under Codex and in Bedrock/Vertex/Foundry sessions.
+//!    Skipped under Codex and Antigravity CLI and in Bedrock/Vertex/Foundry sessions.
 //! 3. Format output (default or user-defined format string)
 //! 4. Apply style
 //!
@@ -98,10 +98,13 @@ fn resolve_profile(ctx: &Context, account_cfg: Option<&AccountConfig>) -> Option
         return Some(profile);
     }
 
-    // The keychain token belongs to Claude Code; under Codex it would describe the
-    // wrong account, so only the env-var contract above applies there.
+    // The keychain token belongs to Claude Code; under Codex or Antigravity CLI it
+    // would describe the wrong account, so only the env-var contract above applies.
     if !ctx.host.has_claude_credentials() {
-        tracing::debug!("cship.account: OAuth lookup skipped under Codex");
+        tracing::debug!(
+            "cship.account: OAuth lookup skipped under {}",
+            ctx.host.name()
+        );
         return None;
     }
 
@@ -327,10 +330,8 @@ mod tests {
         assert_eq!(render(&ctx, &cfg), None);
     }
 
-    #[test]
-    fn test_codex_host_skips_oauth_lookup() {
-        // Without the guard this would also return None in CI (no credential),
-        // so assert on the branch taken, via its debug line.
+    /// Resolve the profile under `host` and return the debug logs it wrote.
+    fn resolve_logs(host: crate::context::Host) -> (Option<AccountProfile>, String) {
         #[derive(Clone, Default)]
         struct Capture(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
         impl std::io::Write for Capture {
@@ -350,18 +351,36 @@ mod tests {
             .finish();
 
         let ctx = Context {
-            host: crate::context::Host::Codex,
+            host,
             transcript_path: Some("/tmp/cship-test-codex/transcript.jsonl".into()),
             ..Default::default()
         };
         let out = tracing::subscriber::with_default(subscriber, || resolve_profile(&ctx, None));
-
         let logs = String::from_utf8(capture.0.lock().unwrap().clone()).unwrap();
+        (out, logs)
+    }
+
+    #[test]
+    fn test_codex_host_skips_oauth_lookup() {
+        // Without the guard this would also return None in CI (no credential),
+        // so assert on the branch taken, via its debug line.
+        let (out, logs) = resolve_logs(crate::context::Host::Codex);
         // A valid CSHIP_ACCOUNT would still win; the env var is never valid in tests.
         assert!(out.is_none());
         assert!(
             logs.contains("OAuth lookup skipped under Codex"),
             "Codex branch not taken: {logs}"
+        );
+        assert!(!logs.contains("credential retrieval failed"), "{logs}");
+    }
+
+    #[test]
+    fn test_antigravity_host_skips_oauth_lookup() {
+        let (out, logs) = resolve_logs(crate::context::Host::Antigravity);
+        assert!(out.is_none());
+        assert!(
+            logs.contains("OAuth lookup skipped under Antigravity CLI"),
+            "Antigravity branch not taken: {logs}"
         );
         assert!(!logs.contains("credential retrieval failed"), "{logs}");
     }

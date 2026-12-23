@@ -1,0 +1,8 @@
+# Antigravity CLI: tokens fed by agy's own field names (model.effort,
+# cost.total_usd, quota buckets, CHECKPOINT steps in the transcript).
+[cship]
+lines = ["$cship.model | $cship.effort | $cship.cost | $cship.usage_limits | $cship.compactions$cship.compactions.manual"]
+
+[cship.usage_limits]
+five_hour_format = "5h: {pct}%"
+seven_day_format = "7d: {pct}%"
