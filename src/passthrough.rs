@@ -339,6 +339,12 @@ fn resolve_omp_config(configured: Option<&str>) -> Result<Option<String>, String
         },
         None => raw.clone(),
     };
+    // Oh My Posh runs in the session directory, so a relative path would point
+    // somewhere else there than here. Pass it on as an absolute path.
+    let expanded = match std::path::absolute(&expanded) {
+        Ok(abs) => abs.to_string_lossy().into_owned(),
+        Err(_) => expanded,
+    };
     if Path::new(&expanded).exists() {
         Ok(Some(expanded))
     } else {
@@ -437,6 +443,10 @@ pub fn render_omp_prompt(
     cmd.stdin(Stdio::null());
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::null());
+    // Oh My Posh pads right-aligned blocks out to $COLUMNS, which would push the
+    // rest of the statusline row past the terminal edge.
+    cmd.env_remove("COLUMNS");
+    cmd.env_remove("LINES");
 
     inject_cship_env(&mut cmd, ctx, cwd);
 
@@ -715,9 +725,26 @@ mod tests {
             resolve_omp_config(Some("https://example.com/t.omp.json")),
             Ok(Some("https://example.com/t.omp.json".to_string()))
         );
+        // Absolute already on Unix; Windows adds the current drive.
+        let missing = resolve_omp_config(Some("/nonexistent_cship/x.omp.json"));
+        assert!(
+            missing
+                .as_ref()
+                .is_err_and(|p| p.ends_with("x.omp.json") && Path::new(p).is_absolute()),
+            "{missing:?}"
+        );
+    }
+
+    #[test]
+    fn test_resolve_omp_config_makes_relative_path_absolute() {
+        // Oh My Posh runs in the session directory, so a relative path must be
+        // resolved against cship's own directory before it is passed on.
+        let _guard = PATH_MUTEX.lock().unwrap();
+        let resolved = resolve_omp_config(Some("Cargo.toml")).unwrap().unwrap();
+        assert!(Path::new(&resolved).is_absolute(), "{resolved}");
         assert_eq!(
-            resolve_omp_config(Some("/nonexistent_cship/x.omp.json")),
-            Err("/nonexistent_cship/x.omp.json".to_string())
+            Path::new(&resolved),
+            std::env::current_dir().unwrap().join("Cargo.toml")
         );
     }
 
