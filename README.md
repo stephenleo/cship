@@ -176,6 +176,7 @@ Everything in the [Claude Code status line documentation](https://code.claude.co
 | Token | Description |
 |-------|-------------|
 | `$starship_prompt` | Full rendered Starship prompt (all configured modules in one row) |
+| `$omp_prompt` | Full rendered [Oh My Posh](https://ohmyposh.dev) prompt in one row, for Oh My Posh users ([setup](https://cship.dev/passthrough#omp-prompt)) |
 | `$cship.model` | Claude model name |
 | `$cship.cost` | Session cost (configurable currency; default `$X.XX`) |
 | `$cship.context_bar` | Visual progress bar of context window usage |

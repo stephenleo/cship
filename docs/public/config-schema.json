@@ -158,6 +158,17 @@
             }
           ]
         },
+        "omp_prompt": {
+          "description": "Configuration for the `$omp_prompt` token (`[cship.omp_prompt]`).",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OmpPromptConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "account": {
           "anyOf": [
             {
@@ -1195,6 +1206,33 @@
       "type": "object",
       "properties": {
         "disabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "OmpPromptConfig": {
+      "description": "Configuration for `[cship.omp_prompt]`, which renders the full Oh My Posh prompt as a token.",
+      "type": "object",
+      "properties": {
+        "disabled": {
+          "description": "Set to `true` to hide `$omp_prompt` silently.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "config": {
+          "description": "Oh My Posh config file passed as `--config` (a path, `~/` expanded, or a URL).\nWhen unset, `$POSH_THEME` is used if set, otherwise Oh My Posh's default theme.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keep_input_line": {
+          "description": "Keep the last line of a multi-line prompt, where the shell cursor sits and\nthe prompt symbol usually is. Defaults to `false` (the line is dropped).",
           "type": [
             "boolean",
             "null"

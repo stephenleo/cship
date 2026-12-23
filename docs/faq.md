@@ -21,6 +21,25 @@ In short: Starship knows about your *shell*, CShip knows about your *Claude Code
 
 ---
 
+## I use Oh My Posh, not Starship. Can cship show my prompt? {#oh-my-posh}
+
+Yes. Put `$omp_prompt` in a line and point `[cship.omp_prompt] config` at your theme file:
+
+```toml
+[cship]
+lines = [
+  "$omp_prompt",
+  "$cship.model $cship.cost $cship.context_bar",
+]
+
+[cship.omp_prompt]
+config = "~/.config/ohmyposh/theme.omp.json"
+```
+
+cship runs `oh-my-posh print primary` in the session's directory and flattens the prompt to one row, dropping the console title and the input line with the prompt symbol. Details are in [Oh My Posh passthrough](/passthrough#omp-prompt). Starship module tokens such as `$git_branch` still need Starship; Oh My Posh passthrough is the full prompt only.
+
+---
+
 ## How do I debug my config?
 
 Run `cship explain`:
