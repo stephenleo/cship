@@ -182,13 +182,13 @@ lines = [
 config = "~/.config/ohmyposh/theme.omp.json"
 ```
 
-When `config` is not set, cship uses `$POSH_THEME` if it is set in the environment Claude Code runs the statusline in. Recent Oh My Posh versions no longer export `POSH_THEME` from `oh-my-posh init`, so setting `config` is the reliable way. With neither, Oh My Posh prints its built-in default theme.
+A relative `config` path is read from the directory cship runs in and passed to Oh My Posh as an absolute path. Use an absolute path or one starting with `~/` to avoid surprises. When `config` is not set, cship uses `$POSH_THEME` if it is set in the environment Claude Code runs the statusline in. Recent Oh My Posh versions no longer export `POSH_THEME` from `oh-my-posh init`, so setting `config` is the reliable way. With neither, Oh My Posh prints its built-in default theme.
 
 ### How it works
 
 - cship runs `oh-my-posh print primary --shell=generic --pwd=<cwd> --config=<config>` with the working directory set to `workspace.current_dir` (fallback: `cwd`), so path and git segments describe the Claude Code session's directory
 - `--shell=generic` makes Oh My Posh print plain ANSI. The zsh and bash modes wrap every escape in `%{ %}` or `\[ \]`, which would show up as literal text in a statusline
-- No terminal width is passed and stdin is empty, so Oh My Posh cannot measure a terminal. Right-aligned blocks are placed right after the left ones instead of being padded to the terminal width. Use [`$fill`](/configuration#fill-right-alignment) to push other cship content to the right
+- No terminal width is passed, `$COLUMNS` and `$LINES` are removed from its environment, and stdin is empty, so Oh My Posh cannot measure a terminal. Right-aligned blocks are placed right after the left ones instead of being padded to the terminal width. Use [`$fill`](/configuration#fill-right-alignment) to push other cship content to the right
 - All `CSHIP_*` environment variables are injected, so templates can read them, e.g. `{{ .Env.CSHIP_MODEL }}`
 - Output is cached for **5 seconds per session**, like Starship passthrough
 - If the configured `config` file does not exist, the token renders nothing and logs a warning. If `oh-my-posh` is not found, it renders nothing silently. A non-zero exit renders nothing and logs a warning

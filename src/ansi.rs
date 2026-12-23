@@ -156,17 +156,31 @@ pub fn strip_ansi(s: &str) -> String {
 }
 
 /// Consume an OSC body up to and including its terminator (BEL or `ESC \`).
-/// An unterminated sequence consumes the rest of the input.
+/// Any other ESC also ends the body but is left for the caller, since it starts
+/// the next escape sequence. An unterminated sequence consumes the rest of the input.
 fn skip_osc_body(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) -> String {
     let mut body = String::new();
-    while let Some(c) = chars.next() {
+    while let Some(&c) = chars.peek() {
         match c {
-            '\x07' => break,
-            '\x1b' if chars.peek() == Some(&'\\') => {
+            '\x07' => {
                 chars.next();
                 break;
             }
-            _ => body.push(c),
+            // Terminals end an OSC at any ESC. `ESC \` is the string terminator and
+            // is consumed; any other ESC starts the next sequence and is left in place.
+            '\x1b' => {
+                let mut ahead = chars.clone();
+                ahead.next();
+                if ahead.peek() == Some(&'\\') {
+                    chars.next();
+                    chars.next();
+                }
+                break;
+            }
+            _ => {
+                body.push(c);
+                chars.next();
+            }
         }
     }
     body
@@ -615,5 +629,17 @@ mod tests {
     #[test]
     fn test_clean_prompt_output_drops_unterminated_osc() {
         assert_eq!(clean_prompt_output("ok\x1b]0;never ends"), "ok");
+    }
+
+    #[test]
+    fn test_osc_ends_at_any_escape() {
+        // An ESC that is not `ESC \` ends the OSC and starts the next sequence.
+        assert_eq!(strip_ansi("\x1b]0;t\x1b[31mred"), "red");
+        assert_eq!(clean_prompt_output("\x1b]0;t\x1b[31mred"), "\x1b[31mred");
+        // A hyperlink cut short by an ESC is re-terminated without a stray ESC.
+        assert_eq!(
+            clean_prompt_output("\x1b]8;;x\x1b[0m"),
+            "\x1b]8;;x\x1b\\\x1b[0m"
+        );
     }
 }

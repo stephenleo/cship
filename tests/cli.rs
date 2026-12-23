@@ -1180,7 +1180,7 @@ fn omp_session_json(dir: &std::path::Path) -> String {
 }
 
 /// Writes a fake `oh-my-posh` into `dir/bin` that records its arguments, working
-/// directory and `$CSHIP_MODEL` into `dir/args.txt`, then runs `body`.
+/// directory, `$CSHIP_MODEL`, `$COLUMNS` and `$LINES` into `dir/args.txt`, then runs `body`.
 #[cfg(unix)]
 fn fake_oh_my_posh(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -1193,7 +1193,7 @@ fn fake_oh_my_posh(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
         format!(
             "#!/bin/sh\n\
              for a in \"$@\"; do printf 'arg=%s\\n' \"$a\"; done > '{rec}'\n\
-             printf 'cwd=%s\\nmodel=%s\\n' \"$(pwd -P)\" \"$CSHIP_MODEL\" >> '{rec}'\n\
+             printf 'cwd=%s\\nmodel=%s\\ncolumns=%s\\nlines=%s\\n' \"$(pwd -P)\" \"$CSHIP_MODEL\" \"$COLUMNS\" \"$LINES\" >> '{rec}'\n\
              {body}\n",
             rec = record.display()
         ),
@@ -1229,6 +1229,9 @@ fn test_omp_prompt_renders_flattened_prompt_and_passes_args() {
     let output = cship()
         .args(["--config", config.to_str().unwrap()])
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+        // Oh My Posh pads right-aligned blocks to $COLUMNS, so cship must not pass it on.
+        .env("COLUMNS", "80")
+        .env("LINES", "24")
         .write_stdin(omp_session_json(&root))
         .output()
         .unwrap();
@@ -1241,7 +1244,7 @@ fn test_omp_prompt_renders_flattened_prompt_and_passes_args() {
 
     let record = std::fs::read_to_string(root.join("args.txt")).unwrap();
     let expected = format!(
-        "arg=print\narg=primary\narg=--shell=generic\narg=--pwd={r}\narg=--config={t}\ncwd={r}\nmodel=Opus\n",
+        "arg=print\narg=primary\narg=--shell=generic\narg=--pwd={r}\narg=--config={t}\ncwd={r}\nmodel=Opus\ncolumns=\nlines=\n",
         r = root.display(),
         t = theme.display()
     );
