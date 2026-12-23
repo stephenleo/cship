@@ -160,8 +160,10 @@ fi
 # Claude Code: `claude` on PATH or ~/.claude exists.
 # Codex: `codex` on PATH at MIN_CODEX or newer (custom status lines first
 # shipped there), or ${CODEX_HOME:-~/.codex} exists when `codex` is not on PATH.
+# Antigravity CLI: ~/.gemini/antigravity-cli exists (agy creates it on first run).
 CODEX_DIR="${CODEX_HOME:-$ROOT/.codex}"
 MIN_CODEX="0.171.0"
+AGY_DIR="$ROOT/.gemini/antigravity-cli"
 
 # version_ge A B: true when dotted version A >= B (bash 3.2 compatible).
 version_ge() {
@@ -177,20 +179,23 @@ version_ge() {
 }
 
 section "Configure agents"
-# select_agents: checkbox menu on /dev/tty for Claude Code and Codex, both
+# select_agents NAME...: checkbox menu on /dev/tty for the agents found, all
 # pre-checked. ↑/↓ or k/j move, space toggles, enter confirms (needs at least
-# one checked). Sets SETUP_CLAUDE / SETUP_CODEX; returns 1 if stty is unusable.
+# one checked). Sets PICKED to the checked names, one per line; returns 1 if
+# stty is unusable.
 select_agents() {
-  local names=("Claude Code" "Codex") on=(1 1) cur=0 drawn=false hint i mark key saved
+  local names=("$@") n=$# cur=0 drawn=false hint i mark key saved
+  local -a on=()
+  for ((i = 0; i < n; i++)); do on[i]=1; done
   saved=$(stty -g </dev/tty 2>/dev/null) || return 1
   stty -icanon -echo min 1 time 0 </dev/tty 2>/dev/null || return 1
   trap 'stty "$saved" </dev/tty; printf "\033[?25h" >/dev/tty; exit 130' INT TERM
   hint="${DIM}↑/↓ move · space toggle · enter confirm${RESET}"
   printf '\n  %s? Configure cship for:%s\n\033[?25l' "$BOLD" "$RESET" >/dev/tty
   while :; do
-    [ "$drawn" = true ] && printf '\033[3A' >/dev/tty
+    [ "$drawn" = true ] && printf '\033[%dA' $((n + 1)) >/dev/tty
     drawn=true
-    for i in 0 1; do
+    for ((i = 0; i < n; i++)); do
       mark='◯'; [ "${on[$i]}" = 1 ] && mark='◉'
       if [ "$i" = "$cur" ]; then
         printf '\033[2K  %s❯ %s %s%s\n' "$CYAN$BOLD" "$mark" "${names[$i]}" "$RESET" >/dev/tty
@@ -203,25 +208,26 @@ select_agents() {
     key=$(dd bs=1 count=1 2>/dev/null </dev/tty)
     case "$key" in
       $'\033') case "$(dd bs=1 count=2 2>/dev/null </dev/tty)" in
-                 '[A') cur=$(( (cur + 1) % 2 )) ;;  # two items: up == down
-                 '[B') cur=$(( (cur + 1) % 2 )) ;;
+                 '[A') cur=$(( (cur + n - 1) % n )) ;;
+                 '[B') cur=$(( (cur + 1) % n )) ;;
                esac ;;
-      k|j) cur=$(( (cur + 1) % 2 )) ;;
+      k) cur=$(( (cur + n - 1) % n )) ;;
+      j) cur=$(( (cur + 1) % n )) ;;
       ' ') on[$cur]=$(( 1 - on[cur] )) ;;
-      '')  if [ "${on[0]}${on[1]}" != 00 ]; then break; fi
+      '')  case " ${on[*]} " in *" 1 "*) break ;; esac
            hint="${YELLOW}Select at least one agent (space toggles)${RESET}" ;;
     esac
   done
   stty "$saved" </dev/tty
   trap - INT TERM
   # Collapse the menu (blank, question, items, hint) to one summary line.
-  printf '\033[5A\033[J\033[?25h' >/dev/tty
-  [ "${on[0]}" = 1 ] && SETUP_CLAUDE=true || SETUP_CLAUDE=false
-  [ "${on[1]}" = 1 ] && SETUP_CODEX=true || SETUP_CODEX=false
-  local picked=""
-  [ "$SETUP_CLAUDE" = true ] && picked="Claude Code"
-  [ "$SETUP_CODEX" = true ] && picked="${picked:+$picked, }Codex"
-  ok "Configure cship for: $picked"
+  printf '\033[%dA\033[J\033[?25h' $((n + 3)) >/dev/tty
+  PICKED=""
+  for ((i = 0; i < n; i++)); do
+    [ "${on[$i]}" = 1 ] && PICKED="${PICKED}${names[$i]}"$'\n'
+  done
+  local shown=${PICKED%$'\n'}
+  ok "Configure cship for: ${shown//$'\n'/, }"
 }
 
 HAS_CLAUDE=false
@@ -241,42 +247,67 @@ elif [ -d "$CODEX_DIR" ]; then
   HAS_CODEX=true
 fi
 
+HAS_AGY=false
+[ -d "$AGY_DIR" ] && HAS_AGY=true
+
 SETUP_CLAUDE=$HAS_CLAUDE
 SETUP_CODEX=$HAS_CODEX
-if [ "$HAS_CLAUDE" = "true" ] && [ "$HAS_CODEX" = "true" ]; then
-  ok "Found Claude Code and Codex"
-  if [ "$YES" != "true" ] && [ "$INTERACTIVE" = "true" ]; then
-    # No usable terminal (stty fails): keep the default of both.
-    select_agents || true
-  fi
-elif [ "$HAS_CLAUDE" = "true" ]; then
-  ok "Found Claude Code"
-elif [ "$HAS_CODEX" = "true" ]; then
-  ok "Found Codex"
-else
-  warn "No Claude Code or Codex installation found. To wire cship up later:"
+SETUP_AGY=$HAS_AGY
+FOUND=()
+[ "$HAS_CLAUDE" = "true" ] && FOUND+=("Claude Code")
+[ "$HAS_CODEX" = "true" ] && FOUND+=("Codex")
+[ "$HAS_AGY" = "true" ] && FOUND+=("Antigravity CLI")
+if [ ${#FOUND[@]} -eq 0 ]; then
+  warn "No Claude Code, Codex or Antigravity CLI installation found. To wire cship up later:"
   info "Claude Code: add \"statusLine\": {\"type\": \"command\", \"command\": \"cship\"} to ~/.claude/settings.json"
   info "Codex ($MIN_CODEX+): run 'cship codex-setup'"
+  info "Antigravity CLI: add the same statusLine to ~/.gemini/antigravity-cli/settings.json"
+else
+  FOUND_TEXT=$(printf '%s\n' "${FOUND[@]}")
+  if [ ${#FOUND[@]} -eq 1 ]; then
+    ok "Found ${FOUND[0]}"
+  else
+    # "A and B", or "A, B and C".
+    LAST=${FOUND_TEXT##*$'\n'}
+    REST=${FOUND_TEXT%$'\n'*}
+    ok "Found ${REST//$'\n'/, } and $LAST"
+  fi
+  if [ ${#FOUND[@]} -gt 1 ] && [ "$YES" != "true" ] && [ "$INTERACTIVE" = "true" ]; then
+    # No usable terminal (stty fails): keep the default of every agent found.
+    if select_agents "${FOUND[@]}"; then
+      case "$PICKED" in *"Claude Code"*) SETUP_CLAUDE=true ;; *) SETUP_CLAUDE=false ;; esac
+      case "$PICKED" in *"Codex"*) SETUP_CODEX=true ;; *) SETUP_CODEX=false ;; esac
+      case "$PICKED" in *"Antigravity CLI"*) SETUP_AGY=true ;; *) SETUP_AGY=false ;; esac
+    fi
+  fi
 fi
 
-# ── 7a. Claude Code: ~/.claude/settings.json — wire statusline (via python3) ─
-SETTINGS="$ROOT/.claude/settings.json"
-if [ "$SETUP_CLAUDE" != "true" ]; then
-  :
-elif ! command -v python3 >/dev/null 2>&1; then
-  warn "Claude Code: python3 not found, so settings.json was not updated."
-  info "Add \"statusLine\": {\"type\": \"command\", \"command\": \"cship\"} to $(tilde "$SETTINGS")"
-elif [ -f "$SETTINGS" ]; then
+# add_statusline LABEL FILE CREATE: add the cship statusLine to the JSON settings
+# FILE (via python3), leaving one that is already set. With CREATE=true a missing
+# FILE is created; otherwise it is skipped.
+add_statusline() {
+  local label=$1 file=$2 create=$3 result
+  if ! command -v python3 >/dev/null 2>&1; then
+    warn "$label: python3 not found, so settings.json was not updated."
+    info "Add \"statusLine\": {\"type\": \"command\", \"command\": \"cship\"} to $(tilde "$file")"
+    return
+  fi
+  if [ ! -f "$file" ] && [ "$create" != "true" ]; then
+    info "$label: $(tilde "$file") not found — skipped ($label may not be installed yet)."
+    return
+  fi
   # The script prints one word (added / present) or an error message.
-  if CLAUDE_RESULT=$(python3 - "$SETTINGS" <<'PYEOF'
-import json, sys
+  if result=$(python3 - "$file" <<'PYEOF'
+import json, os, sys
 path = sys.argv[1]
-try:
-    with open(path) as f:
-        d = json.load(f)
-except (json.JSONDecodeError, ValueError) as e:
-    print('invalid JSON: ' + str(e))
-    sys.exit(1)
+d = {}
+if os.path.exists(path):
+    try:
+        with open(path) as f:
+            d = json.load(f)
+    except (json.JSONDecodeError, ValueError) as e:
+        print('invalid JSON: ' + str(e))
+        sys.exit(1)
 if 'statusLine' not in d:
     d['statusLine'] = {'type': 'command', 'command': 'cship'}
     with open(path, 'w') as f:
@@ -287,16 +318,19 @@ else:
     print('present')
 PYEOF
   ); then
-    if [ "$CLAUDE_RESULT" = "added" ]; then
-      ok "Claude Code: statusLine added to $(tilde "$SETTINGS")"
+    if [ "$result" = "added" ]; then
+      ok "$label: statusLine added to $(tilde "$file")"
     else
-      info "Claude Code: statusLine already set in $(tilde "$SETTINGS"), left as is"
+      info "$label: statusLine already set in $(tilde "$file"), left as is"
     fi
   else
-    warn "Claude Code: could not update $(tilde "$SETTINGS")${CLAUDE_RESULT:+ ($CLAUDE_RESULT)} — add statusLine manually."
+    warn "$label: could not update $(tilde "$file")${result:+ ($result)} — add statusLine manually."
   fi
-else
-  info "Claude Code: $(tilde "$SETTINGS") not found — skipped (Claude Code may not be installed yet)."
+}
+
+# ── 7a. Claude Code: ~/.claude/settings.json — wire statusline ──────────────
+if [ "$SETUP_CLAUDE" = "true" ]; then
+  add_statusline "Claude Code" "$ROOT/.claude/settings.json" false
 fi
 
 # ── 7b. Codex: register cship as the status line provider in config.toml ─────
@@ -308,16 +342,29 @@ if [ "$SETUP_CODEX" = "true" ]; then
     || warn "Codex: could not update config. See https://cship.dev/codex for the manual steps."
 fi
 
+# ── 7c. Antigravity CLI: ~/.gemini/antigravity-cli/settings.json ─────────────
+# agy reads the same statusLine command as Claude Code. The directory exists
+# (checked above), so a missing settings.json is created.
+if [ "$SETUP_AGY" = "true" ]; then
+  add_statusline "Antigravity CLI" "$AGY_DIR/settings.json" true
+fi
+
 # ── 8. Summary ────────────────────────────────────────────────────────────────
 CONFIGURED=""
 [ "$SETUP_CLAUDE" = "true" ] && CONFIGURED="Claude Code"
 [ "$SETUP_CODEX" = "true" ] && CONFIGURED="${CONFIGURED:+$CONFIGURED, }Codex"
+[ "$SETUP_AGY" = "true" ] && CONFIGURED="${CONFIGURED:+$CONFIGURED, }Antigravity CLI"
 section "${GREEN}Done${RESET}${BOLD} — $CSHIP_VERSION installed"
 info "Configured: ${CONFIGURED:-nothing yet (see above)}"
 info "Config:     $(tilde "$CSHIP_CONFIG")"
 info "Docs:       https://cship.dev"
 info "Check:      cship explain"
-[ -n "$CONFIGURED" ] && info "Next:       restart ${CONFIGURED/, / and } to load the status line"
+# "A and B", or "A, B and C".
+case "$CONFIGURED" in
+  *", "*) RESTART="${CONFIGURED%, *} and ${CONFIGURED##*, }" ;;
+  *) RESTART=$CONFIGURED ;;
+esac
+[ -n "$CONFIGURED" ] && info "Next:       restart $RESTART to load the status line"
 case ":$PATH:" in
   *":$INSTALL_DIR:"*) ;;
   *) warn "$(tilde "$INSTALL_DIR") is not on your PATH. Add: export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
