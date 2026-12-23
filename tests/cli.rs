@@ -2207,3 +2207,135 @@ fn test_playground_render_matches_binary() {
         assert_eq!(rendered + "\n", printed, "{preset}");
     }
 }
+
+// ── #260: Antigravity CLI (`agy`) statusLine input ─────────────────────────
+
+const AGY_INPUT: &str = "tests/fixtures/antigravity_input.json";
+const AGY_CONFIG: &str = "tests/fixtures/antigravity_basic.toml";
+
+/// Renders `config` against `stdin` with a seeded usage state in the isolated
+/// config dir, so any read of Claude's usage data would show up in the output
+/// as 5h 10% / 7d 20%. Returns (stdout, stderr).
+fn render_agy(config: &str, stdin: &str) -> (String, String) {
+    let dir = tempfile::tempdir().unwrap();
+    seed_usage_state_with_fable(dir.path());
+    let mut cmd = cship();
+    cmd.env("CLAUDE_CONFIG_DIR", dir.path())
+        .env("CLAUDE_HOME", dir.path())
+        .env("RUST_LOG", "cship=debug");
+    for var in PROVIDER_VARS {
+        cmd.env_remove(var);
+    }
+    let out = cmd
+        .args(["--config", config])
+        .write_stdin(stdin.to_string())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn test_antigravity_renders_from_agy_fields() {
+    let stdin = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let (stdout, stderr) = render_agy(AGY_CONFIG, &stdin);
+    // model.effort → effort, cost.total_usd → cost, gemini-5h / gemini-weekly
+    // remaining_fraction 0.25 / 0.6 → 75% / 40% used, two CHECKPOINT steps →
+    // ↻ 2. `.manual` renders nothing: agy records no trigger.
+    assert_eq!(
+        stdout,
+        "Gemini 4 Hydrogen (High) | high | $0.42 | 5h: 75% | 7d: 40% | ↻ 2\n"
+    );
+    assert!(
+        stderr.contains("Antigravity CLI host; skipping OAuth usage API"),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains("credential retrieval failed"),
+        "credential must not be read under Antigravity: {stderr}"
+    );
+}
+
+#[test]
+fn test_antigravity_claude_model_uses_third_party_quota() {
+    let raw = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    v["model"] = serde_json::json!({
+        "id": "Claude Opus 5.5",
+        "display_name": "Claude Opus 5.5",
+        "effort": "max"
+    });
+    let (stdout, _) = render_agy(AGY_CONFIG, &v.to_string());
+    // 3p-5h remaining 1 → 0%, 3p-weekly remaining 0.1 → 90%.
+    assert_eq!(
+        stdout,
+        "Claude Opus 5.5 | max | $0.42 | 5h: 0% | 7d: 90% | ↻ 2\n"
+    );
+}
+
+#[test]
+fn test_antigravity_without_quota_hides_usage_limits() {
+    let raw = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    v.as_object_mut().unwrap().remove("quota");
+    let (stdout, stderr) = render_agy(AGY_CONFIG, &v.to_string());
+    // No Claude data fills the gap: the segment renders nothing.
+    assert_eq!(stdout, "Gemini 4 Hydrogen (High) | high | $0.42 |  | ↻ 2\n");
+    assert!(!stderr.contains("credential retrieval failed"), "{stderr}");
+}
+
+#[test]
+fn test_antigravity_seeded_state_would_show_under_claude_code() {
+    // Control for the tests above: without `product`, the same seeded usage
+    // state renders, so a leak into Antigravity would be visible there.
+    let raw = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    v.as_object_mut().unwrap().remove("product");
+    let (stdout, stderr) = render_agy(AGY_CONFIG, &v.to_string());
+    // A machine with a credential outside the isolated dir (macOS Keychain,
+    // Linux `secret-tool`) treats the seeded snapshot as another token's.
+    if !stderr.contains("credential retrieval failed") {
+        return;
+    }
+    assert!(stdout.contains("5h: 10% | 7d: 20%"), "{stdout:?}");
+}
+
+#[test]
+fn test_antigravity_skips_oauth_account_lookup() {
+    let stdin = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let (stdout, stderr) = render_agy(ACCOUNT_CONFIG, &stdin);
+    assert_eq!(stdout, "Gemini 4 Hydrogen (High)\n");
+    assert!(
+        stderr.contains("OAuth lookup skipped under Antigravity CLI"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("credential retrieval failed"), "{stderr}");
+}
+
+#[test]
+fn test_antigravity_explain_names_host_instead_of_probing_credentials() {
+    let stdin = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&stdin).unwrap();
+    v.as_object_mut().unwrap().remove("quota");
+    let isolated = isolated_config_dir();
+    let out = cship()
+        .args(["--config", AGY_CONFIG, "explain"])
+        .env("CLAUDE_CONFIG_DIR", &isolated)
+        .env("CLAUDE_HOME", &isolated)
+        .write_stdin(v.to_string())
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("under Antigravity CLI only the host's own limits are shown"),
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains("no Claude Code credential found"),
+        "{stdout}"
+    );
+}

@@ -1,8 +1,56 @@
 use serde::Deserialize;
+use serde::de::{DeserializeOwned, Deserializer};
+use serde_json::Value;
+use std::collections::BTreeMap;
 use std::io::Read;
 
+/// Deserialize an optional field that only another host sends, mapping a value
+/// of the wrong type to `None` so one odd field cannot fail the whole payload.
+fn lenient<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let value = Value::deserialize(d)?;
+    if value.is_null() {
+        return Ok(None);
+    }
+    match T::deserialize(value) {
+        Ok(v) => Ok(Some(v)),
+        Err(e) => {
+            tracing::warn!("cship: ignoring stdin field with unexpected type: {e}");
+            Ok(None)
+        }
+    }
+}
+
+/// Deserialize a map of objects, dropping entries of the wrong shape one by one.
+fn lenient_map<'de, D, T>(d: D) -> Result<Option<BTreeMap<String, T>>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: DeserializeOwned,
+{
+    let Some(entries) = lenient::<D, BTreeMap<String, Value>>(d)? else {
+        return Ok(None);
+    };
+    Ok(Some(
+        entries
+            .into_iter()
+            .filter_map(|(key, value)| match T::deserialize(value) {
+                Ok(v) => Some((key, v)),
+                Err(e) => {
+                    tracing::warn!("cship: ignoring malformed stdin entry {key:?}: {e}");
+                    None
+                }
+            })
+            .collect(),
+    ))
+}
+
 /// Typed representation of the complete Claude Code session JSON payload.
-/// Also built from the Codex statusline snapshot by `crate::codex` (see `host`).
+/// Also built from the Codex statusline snapshot by `crate::codex`, and read
+/// from Antigravity CLI's statusLine JSON, which follows the same shape with a
+/// few fields of its own (see `host` and [`Context::apply_host_fallbacks`]).
 /// All fields are `Option<T>` because Claude Code may omit any field depending on
 /// session state, mode flags, and version. `deny_unknown_fields` is intentionally
 /// NOT used — future Claude Code versions may add fields.
@@ -30,8 +78,16 @@ pub struct Context {
     /// Rate limits sent directly by Claude Code via stdin (Pro/Max subscribers).
     /// When present, the usage_limits module uses this instead of making an OAuth API call.
     pub rate_limits: Option<RateLimits>,
-    /// Which host CLI produced this context. Never read from JSON: stdin input is
-    /// always Claude Code, and the Codex adapter sets this explicitly.
+    /// Top-level product name. Antigravity CLI sends `"antigravity"`; Claude
+    /// Code omits it.
+    #[serde(default, deserialize_with = "lenient")]
+    pub product: Option<String>,
+    /// Antigravity CLI quota buckets, keyed by bucket id (such as
+    /// `gemini-weekly`). Mapped onto `rate_limits` at ingest.
+    #[serde(default, deserialize_with = "lenient_map")]
+    pub quota: Option<BTreeMap<String, QuotaBucket>>,
+    /// Which host CLI produced this context. Not deserialized: set from
+    /// `product` at ingest for stdin input, and by the Codex adapter.
     #[serde(skip)]
     pub host: Host,
 }
@@ -44,15 +100,41 @@ pub enum Host {
     ClaudeCode,
     /// Codex CLI: snapshot delivered over MCP (`cship codex-mcp`).
     Codex,
+    /// Antigravity CLI (`agy`): statusLine JSON piped on stdin with
+    /// `"product": "antigravity"`.
+    Antigravity,
 }
 
 impl Host {
     /// Whether the Claude Code login (keychain / credentials file) belongs to the
-    /// account this session runs as. Under Codex it describes a different
-    /// account, so modules skip the Anthropic OAuth lookups.
+    /// account this session runs as. Under Codex and Antigravity it describes a
+    /// different account, so modules skip the Anthropic OAuth lookups.
     pub fn has_claude_credentials(self) -> bool {
         self == Host::ClaudeCode
     }
+
+    /// Display name for diagnostics.
+    pub fn name(self) -> &'static str {
+        match self {
+            Host::ClaudeCode => "Claude Code",
+            Host::Codex => "Codex",
+            Host::Antigravity => "Antigravity CLI",
+        }
+    }
+}
+
+/// One Antigravity CLI quota bucket.
+#[derive(Debug, Deserialize, Default)]
+pub struct QuotaBucket {
+    /// Share of the bucket left, from 0 to 1 (`0.25` means 75% used).
+    #[serde(default, deserialize_with = "lenient")]
+    pub remaining_fraction: Option<f64>,
+    /// Reset instant as an ISO 8601 UTC timestamp.
+    #[serde(default, deserialize_with = "lenient")]
+    pub reset_time: Option<String>,
+    /// Seconds until the reset, relative to when the payload was written.
+    #[serde(default, deserialize_with = "lenient")]
+    pub reset_in_seconds: Option<f64>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -71,6 +153,10 @@ pub struct RateLimitPeriod {
 pub struct Model {
     pub id: Option<String>,
     pub display_name: Option<String>,
+    /// Reasoning effort as Antigravity CLI sends it. Claude Code sends the
+    /// top-level `effort.level` instead; this fills it when that is absent.
+    #[serde(default, deserialize_with = "lenient")]
+    pub effort: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -87,6 +173,10 @@ pub struct OutputStyle {
 #[derive(Debug, Deserialize, Default)]
 pub struct Cost {
     pub total_cost_usd: Option<f64>,
+    /// Session spend as Antigravity CLI names it. Fills `total_cost_usd` when
+    /// that is absent.
+    #[serde(default, deserialize_with = "lenient")]
+    pub total_usd: Option<f64>,
     pub total_duration_ms: Option<u64>,
     pub total_api_duration_ms: Option<u64>,
     pub total_lines_added: Option<i64>,
@@ -148,9 +238,11 @@ impl Context {
         clean(&mut self.session_id);
         clean(&mut self.transcript_path);
         clean(&mut self.version);
+        clean(&mut self.product);
         if let Some(m) = &mut self.model {
             clean(&mut m.id);
             clean(&mut m.display_name);
+            clean(&mut m.effort);
         }
         if let Some(w) = &mut self.workspace {
             clean(&mut w.current_dir);
@@ -171,6 +263,119 @@ impl Context {
     }
 }
 
+/// Antigravity CLI's `product` value.
+const ANTIGRAVITY_PRODUCT: &str = "antigravity";
+
+/// Words in a model name that put it on Antigravity's third-party quota pool
+/// (`3p-*` buckets) rather than its Gemini pool (`gemini-*`).
+const THIRD_PARTY_MODEL_WORDS: &[&str] = &["claude", "anthropic", "opus", "sonnet", "haiku", "gpt"];
+
+impl Context {
+    /// Detect the host from `product` and fill the fields modules read from the
+    /// names another host uses. Only fills a field that is absent, so Claude
+    /// Code input, which sends none of these names, is unchanged.
+    ///
+    /// - `product: "antigravity"` sets [`Host::Antigravity`].
+    /// - `model.effort` fills `effort.level`.
+    /// - `cost.total_usd` fills `cost.total_cost_usd`.
+    /// - Under Antigravity, `quota` buckets fill `rate_limits` (see [`map_quota`]).
+    pub(crate) fn apply_host_fallbacks(&mut self, now: u64) {
+        if self.host == Host::ClaudeCode
+            && self
+                .product
+                .as_deref()
+                .is_some_and(|p| p.eq_ignore_ascii_case(ANTIGRAVITY_PRODUCT))
+        {
+            self.host = Host::Antigravity;
+        }
+
+        let has_effort = self.effort.as_ref().is_some_and(|e| e.level.is_some());
+        if !has_effort && let Some(level) = self.model.as_ref().and_then(|m| m.effort.clone()) {
+            self.effort = Some(Effort { level: Some(level) });
+        }
+
+        if let Some(cost) = &mut self.cost
+            && cost.total_cost_usd.is_none()
+        {
+            cost.total_cost_usd = cost.total_usd;
+        }
+
+        if self.host == Host::Antigravity
+            && self.rate_limits.is_none()
+            && let Some(quota) = &self.quota
+        {
+            self.rate_limits = map_quota(quota, self.model.as_ref(), now);
+        }
+    }
+}
+
+/// Map Antigravity CLI quota buckets onto cship's 5h and 7d windows.
+///
+/// Antigravity's statusLine docs could not be read when this was written, so the
+/// bucket ids come from payloads observed in agy 1.3 to 1.5: `gemini-5h` and
+/// `gemini-weekly` for Gemini models, `3p-5h` and `3p-weekly` for third-party
+/// models (Claude, GPT) routed through agy. The pool is picked from the model
+/// name: one naming a third-party model family uses `3p-*`, any other uses
+/// `gemini-*`. Buckets of the other pool, and buckets with other ids, are not
+/// shown. A bucket without `remaining_fraction` counts as absent.
+fn map_quota(
+    quota: &BTreeMap<String, QuotaBucket>,
+    model: Option<&Model>,
+    now: u64,
+) -> Option<RateLimits> {
+    let pool = if model.is_some_and(is_third_party_model) {
+        "3p"
+    } else {
+        "gemini"
+    };
+    let period = |suffix: &str| {
+        let bucket = quota.get(&format!("{pool}-{suffix}"))?;
+        let remaining = match bucket.remaining_fraction {
+            Some(r) if r.is_finite() => r.clamp(0.0, 1.0),
+            _ => {
+                tracing::debug!("cship: quota bucket {pool}-{suffix} has no remaining_fraction");
+                return None;
+            }
+        };
+        let resets_at = bucket
+            .reset_time
+            .as_deref()
+            .and_then(crate::cache::iso8601_to_epoch)
+            .or_else(|| match bucket.reset_in_seconds {
+                Some(s) if s.is_finite() && s >= 0.0 => Some(now.saturating_add(s as u64)),
+                _ => None,
+            });
+        Some(RateLimitPeriod {
+            used_percentage: Some((1.0 - remaining) * 100.0),
+            resets_at,
+        })
+    };
+    let five_hour = period("5h");
+    let seven_day = period("weekly");
+    if five_hour.is_none() && seven_day.is_none() {
+        tracing::debug!("cship: no {pool}-5h or {pool}-weekly quota bucket in stdin");
+        return None;
+    }
+    Some(RateLimits {
+        five_hour,
+        seven_day,
+    })
+}
+
+/// Whether the model name (id or display name) names a third-party model
+/// family, matched by whole word so `Gemini 4 Neon` or `gptx` do not count.
+fn is_third_party_model(model: &Model) -> bool {
+    [model.id.as_deref(), model.display_name.as_deref()]
+        .into_iter()
+        .flatten()
+        .flat_map(|name| name.split(|c: char| !c.is_ascii_alphanumeric()))
+        .any(|word| {
+            THIRD_PARTY_MODEL_WORDS
+                .iter()
+                .any(|w| word.eq_ignore_ascii_case(w))
+        })
+}
+
 /// Deserialize Claude Code session JSON from any reader.
 /// Uses exactly one `serde_json::from_str` call — no per-field parsing.
 ///
@@ -183,6 +388,7 @@ pub fn from_reader(mut reader: impl Read) -> anyhow::Result<Context> {
     }
     let mut ctx: Context = serde_json::from_str(&input)?;
     ctx.sanitize();
+    ctx.apply_host_fallbacks(crate::clock::now_epoch());
     Ok(ctx)
 }
 
@@ -314,6 +520,7 @@ mod tests {
             model: Some(Model {
                 id: Some("mX".to_string()),
                 display_name: Some("Opus\u{1b}]52;c;evil\u{7}".to_string()),
+                ..Default::default()
             }),
             vim: Some(Vim {
                 mode: Some("NORM\u{1b}AL".to_string()),
@@ -352,6 +559,124 @@ mod tests {
         let ctx = from_reader(json.as_bytes()).unwrap();
         assert_eq!(ctx.cwd.as_deref(), Some("/repo]0;x"));
         assert_eq!(ctx.model.unwrap().display_name.as_deref(), Some("Opus"));
+    }
+
+    fn ingest(json: &str) -> Context {
+        let mut ctx: Context = serde_json::from_str(json).unwrap();
+        ctx.sanitize();
+        ctx.apply_host_fallbacks(1_000_000);
+        ctx
+    }
+
+    #[test]
+    fn test_claude_code_input_unchanged_by_fallbacks() {
+        let ctx = ingest(FULL_JSON);
+        assert_eq!(ctx.host, Host::ClaudeCode);
+        assert_eq!(ctx.effort.unwrap().level.as_deref(), Some("high"));
+        assert_eq!(ctx.cost.unwrap().total_cost_usd, Some(0.01234));
+        let rl = ctx.rate_limits.unwrap();
+        assert_eq!(rl.five_hour.unwrap().used_percentage, Some(23.5));
+    }
+
+    #[test]
+    fn test_antigravity_product_sets_host_and_maps_fields() {
+        let ctx = ingest(
+            r#"{"product":"antigravity",
+                "model":{"id":"Gemini 4 Hydrogen (High)","display_name":"Gemini 4 Hydrogen (High)","effort":"high"},
+                "cost":{"total_usd":0.4213},
+                "quota":{
+                  "gemini-5h":{"remaining_fraction":0.25,"reset_time":"1970-01-12T13:46:40.000Z","reset_in_seconds":600},
+                  "gemini-weekly":{"remaining_fraction":0.9,"reset_in_seconds":86400},
+                  "3p-5h":{"remaining_fraction":0.0},
+                  "3p-weekly":{"remaining_fraction":0.5}}}"#,
+        );
+        assert_eq!(ctx.host, Host::Antigravity);
+        assert!(!ctx.host.has_claude_credentials());
+        assert_eq!(ctx.effort.unwrap().level.as_deref(), Some("high"));
+        assert_eq!(ctx.cost.unwrap().total_cost_usd, Some(0.4213));
+        let rl = ctx.rate_limits.unwrap();
+        let five = rl.five_hour.unwrap();
+        assert_eq!(five.used_percentage, Some(75.0));
+        // reset_time wins over reset_in_seconds.
+        assert_eq!(five.resets_at, Some(1_000_000));
+        let seven = rl.seven_day.unwrap();
+        assert!((seven.used_percentage.unwrap() - 10.0).abs() < 1e-9);
+        assert_eq!(seven.resets_at, Some(1_000_000 + 86_400));
+    }
+
+    #[test]
+    fn test_antigravity_third_party_model_uses_3p_buckets() {
+        let ctx = ingest(
+            r#"{"product":"antigravity","model":{"display_name":"Claude Opus 5.5"},
+                "quota":{"gemini-5h":{"remaining_fraction":1.0},"3p-weekly":{"remaining_fraction":0.5}}}"#,
+        );
+        let rl = ctx.rate_limits.unwrap();
+        assert!(
+            rl.five_hour.is_none(),
+            "Gemini 5h bucket must not apply to Claude"
+        );
+        assert_eq!(rl.seven_day.unwrap().used_percentage, Some(50.0));
+    }
+
+    #[test]
+    fn test_antigravity_quota_without_known_buckets_is_absent() {
+        let ctx = ingest(
+            r#"{"product":"antigravity","quota":{
+                "gemini-session":{"remaining_fraction":0.5},
+                "gemini-5h":{"reset_in_seconds":10},
+                "gemini-weekly":"oops"}}"#,
+        );
+        assert_eq!(ctx.host, Host::Antigravity);
+        assert!(ctx.rate_limits.is_none());
+    }
+
+    #[test]
+    fn test_quota_ignored_outside_antigravity() {
+        let ctx = ingest(r#"{"quota":{"gemini-5h":{"remaining_fraction":0.5}}}"#);
+        assert_eq!(ctx.host, Host::ClaudeCode);
+        assert!(ctx.rate_limits.is_none());
+    }
+
+    #[test]
+    fn test_primary_fields_win_over_fallbacks() {
+        let ctx = ingest(
+            r#"{"product":"antigravity","effort":{"level":"low"},"model":{"effort":"max"},
+                "cost":{"total_cost_usd":1.0,"total_usd":2.0},
+                "rate_limits":{"seven_day":{"used_percentage":5.0}},
+                "quota":{"gemini-weekly":{"remaining_fraction":0.0}}}"#,
+        );
+        assert_eq!(ctx.effort.unwrap().level.as_deref(), Some("low"));
+        assert_eq!(ctx.cost.unwrap().total_cost_usd, Some(1.0));
+        assert_eq!(
+            ctx.rate_limits.unwrap().seven_day.unwrap().used_percentage,
+            Some(5.0)
+        );
+    }
+
+    #[test]
+    fn test_odd_antigravity_field_types_do_not_fail_parse() {
+        let ctx = from_reader(
+            r#"{"product":42,"model":{"display_name":"G","effort":{"x":1}},
+                "cost":{"total_usd":"1.0"},"quota":[1,2]}"#
+                .as_bytes(),
+        )
+        .unwrap();
+        assert_eq!(ctx.host, Host::ClaudeCode);
+        assert_eq!(ctx.model.unwrap().display_name.as_deref(), Some("G"));
+        assert!(ctx.effort.is_none());
+        assert!(ctx.rate_limits.is_none());
+    }
+
+    #[test]
+    fn test_third_party_model_matches_whole_words() {
+        let m = |name: &str| Model {
+            display_name: Some(name.to_string()),
+            ..Default::default()
+        };
+        assert!(is_third_party_model(&m("Claude Sonnet 5.6")));
+        assert!(is_third_party_model(&m("GPT-OSS 120B (Medium)")));
+        assert!(!is_third_party_model(&m("Gemini 4 Neon (High)")));
+        assert!(!is_third_party_model(&m("gptx")));
     }
 
     #[test]

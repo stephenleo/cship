@@ -1,0 +1,65 @@
+{
+  "product": "antigravity",
+  "version": "1.5.32",
+  "session_id": "agy-test-session",
+  "conversation_id": "agy-test-conversation",
+  "transcript_path": "tests/fixtures/antigravity_transcript.jsonl",
+  "cwd": "/home/user/projects/myapp",
+  "workspace": {
+    "current_dir": "/home/user/projects/myapp",
+    "project_dir": "/home/user/projects/myapp"
+  },
+  "model": {
+    "id": "Gemini 4 Hydrogen (High)",
+    "display_name": "Gemini 4 Hydrogen (High)",
+    "effort": "high"
+  },
+  "agent_state": "idle",
+  "plan_tier": "Google AI Pro",
+  "context_window": {
+    "context_window_size": 1048576,
+    "used_percentage": 11.74,
+    "remaining_percentage": 88.26,
+    "total_input_tokens": 123120,
+    "total_output_tokens": 35504,
+    "current_usage": {
+      "input_tokens": 5225,
+      "output_tokens": 100,
+      "cache_creation_input_tokens": 0,
+      "cache_read_input_tokens": 113928
+    }
+  },
+  "exceeds_200k_tokens": false,
+  "cost": {
+    "total_usd": 0.4213,
+    "subagent_usd": 0,
+    "estimated": false
+  },
+  "quota": {
+    "gemini-5h": {
+      "remaining_fraction": 0.25,
+      "reset_time": "2099-01-01T05:00:00.000Z",
+      "reset_in_seconds": 7887
+    },
+    "gemini-weekly": {
+      "remaining_fraction": 0.6,
+      "reset_time": "2099-01-07T00:00:00.000Z",
+      "reset_in_seconds": 400000
+    },
+    "3p-5h": {
+      "remaining_fraction": 1,
+      "reset_in_seconds": 18000
+    },
+    "3p-weekly": {
+      "remaining_fraction": 0.1,
+      "reset_in_seconds": 600000
+    }
+  },
+  "vcs": {
+    "type": "git"
+  },
+  "sandbox": {
+    "enabled": false
+  },
+  "terminal_width": 188
+}

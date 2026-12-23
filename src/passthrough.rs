@@ -559,6 +559,7 @@ mod tests {
             model: Some(crate::context::Model {
                 display_name: Some("TestModelXYZ".to_string()),
                 id: None,
+                ..Default::default()
             }),
             ..Context::default()
         };

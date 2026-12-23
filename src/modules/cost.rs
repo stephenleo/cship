@@ -200,6 +200,7 @@ mod tests {
                 total_api_duration_ms: Some(2300),
                 total_lines_added: Some(156),
                 total_lines_removed: Some(23),
+                ..Default::default()
             }),
             ..Default::default()
         }

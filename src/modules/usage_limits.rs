@@ -332,9 +332,10 @@ pub(crate) fn third_party_provider() -> Option<&'static str> {
 
 /// Stdin `rate_limits` always provides the freshest 5h/7d values (sent every render
 /// by Claude Code; under Codex, `ctx.rate_limits` is filled from the Codex
-/// snapshot instead). Cache/OAuth provide per-model + extra usage data.
+/// snapshot instead, and under Antigravity CLI from its `quota` buckets).
+/// Cache/OAuth provide per-model + extra usage data.
 ///
-/// With `stdin_only = true`, under Codex, or when the session uses a third-party
+/// With `stdin_only = true`, under Codex or Antigravity CLI, or when the session uses a third-party
 /// API provider (Bedrock, Vertex, Foundry), the OAuth path is skipped (no
 /// credential read, no fetch). Otherwise a token failure is non-fatal: stdin data is still usable.
 fn resolve_data_uncached(ctx: &Context, cfg: &CshipConfig) -> Option<UsageLimitsData> {
@@ -348,13 +349,17 @@ fn resolve_data_uncached(ctx: &Context, cfg: &CshipConfig) -> Option<UsageLimits
     let stdin_data = data_from_stdin_rate_limits(ctx);
     // `stdin_only` skips the credential read and the API fetch entirely, not
     // just their result, so no keychain lookup happens on any render.
-    // Codex supplies its own account's limits in the snapshot; the Anthropic OAuth
-    // data would describe a different account and can outlast Codex's 1s read budget.
+    // Codex and Antigravity CLI supply their own account's limits; the Anthropic
+    // OAuth data would describe a different account (and can outlast Codex's 1s
+    // read budget).
     let full_data = if stdin_only(ul_cfg) {
         tracing::debug!("cship.usage_limits: stdin_only set; skipping OAuth usage API");
         None
     } else if !ctx.host.has_claude_credentials() {
-        tracing::debug!("cship.usage_limits: Codex host; skipping OAuth usage API");
+        tracing::debug!(
+            "cship.usage_limits: {} host; skipping OAuth usage API",
+            ctx.host.name()
+        );
         None
     } else if let Some(provider) = third_party_provider() {
         // The OAuth quota belongs to the logged-in subscription, not to the
