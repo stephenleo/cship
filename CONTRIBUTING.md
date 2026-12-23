@@ -67,6 +67,16 @@ cd docs && npm ci && npm run docs:dev   # then open /playground
 
 Without the wasm build the docs still build, and the playground page says the renderer is missing.
 
+### "Try in playground" links
+
+Every `toml` block in `docs/` that is a cship config (an untitled fence, or one titled with a file name ending in `cship.toml` or `starship.toml`: the blocks the docs TOML test in `src/docs_examples.rs` checks) gets a **Try in playground** link under it. `docs/.vitepress/playground-links.js` adds the link at build time, and it opens `/playground` with the config in the URL fragment. Which config the link opens:
+
+- A block that sets `lines` or `format` in `[cship]` opens exactly as written.
+- A fragment-only block, with module tables such as `[cship.model]` and no `lines` or `format`, opens with `lines = ["$cship.model"]` added so it renders. The row has one token per table, in order, and a free-form map such as `[cship.account.labels]` counts as its module. It goes into the block's `[cship]` table, or into a new `[cship]` table above the first table header.
+- A block gets no link when nothing in its layout renders in the browser: it has no `$cship.*` token, or only `$cship.account` and `$cship.compactions` (see [what the browser can't render](https://cship.dev/playground#limits)). The `"$schema"` example and a lone `[cship.starship_prompt]` table get no link for this reason.
+
+After changing the link code or the docs examples, run `npm test` in `docs/`. It checks this rule on every docs page and, once `wasm/build.sh` has run, that each link renders a non-empty statusline for `tests/fixtures/sample_input_full.json`.
+
 ## Regenerating the demo GIF
 
 The animated demo at the top of `README.md` and on the docs home page (`docs/examples/demo.gif`) is recorded with [VHS](https://github.com/charmbracelet/vhs) from `docs/examples/demo.tape`. The tape sources `docs/examples/demo/setup.sh`, which builds a small sandbox project under `/tmp/cship-demo` with three session payloads (normal, warn, critical) and uses the demo config in `docs/examples/demo/`.

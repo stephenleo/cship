@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitepress'
+import { playgroundLinksPlugin } from './playground-links.js'
 
 const base = '/'
 const siteUrl = 'https://cship.dev'
@@ -27,6 +28,11 @@ export default defineConfig({
     ['meta', { name: 'twitter:description', content: ogDescription }],
     ['meta', { name: 'twitter:image', content: `${siteUrl}/og.png` }],
   ],
+
+  markdown: {
+    // "Try in playground" links under the TOML examples, made at build time.
+    config: (md) => md.use(playgroundLinksPlugin, { base }),
+  },
 
   vite: {
     server: {

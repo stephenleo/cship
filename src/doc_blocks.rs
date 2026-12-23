@@ -23,6 +23,9 @@ pub struct TomlBlock {
 impl TomlBlock {
     /// Whether the block is a cship config file. A block titled with another
     /// file name (such as ```` ```toml [~/.codex/config.toml] ````) is not.
+    /// `isCshipConfigFence` in `docs/.vitepress/playground-links.js` applies
+    /// the same rule to pick the blocks that get a "Try in playground" link;
+    /// change both together.
     pub fn is_cship_config(&self) -> bool {
         match &self.title {
             None => true,
