@@ -5,7 +5,8 @@
   "scripts": {
     "docs:dev": "vitepress dev --host",
     "docs:build": "cp ../install.sh public/install.sh && cp -r examples public/examples && vitepress build",
-    "docs:preview": "vitepress preview"
+    "docs:preview": "vitepress preview",
+    "test": "node --test .vitepress/playground-links.test.js"
   },
   "devDependencies": {
     "vitepress": "^1.6.3"
