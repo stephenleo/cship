@@ -20,8 +20,8 @@ features:
     title: Blazing Fast
     details: Written in Rust with a ≤10ms render budget.
   - icon: 🔌
-    title: Starship Passthrough
-    details: Embed any Starship module (git_branch, directory, language runtimes) right next to native CShip modules.
+    title: Prompt Passthrough
+    details: Embed any Starship module (git_branch, directory, language runtimes) right next to native CShip modules, or your whole Oh My Posh prompt.
   - icon: 💰
     title: Session Insights
     details: Track cost, context window usage, API limits, vim mode, agent name, and more — all from Claude Code's live JSON feed.
