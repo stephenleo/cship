@@ -56,7 +56,7 @@ Most documentation lives in `docs/`; `CONTRIBUTING.md` at the repo root mirrors 
 
 ## Building the playground
 
-The [playground](https://cship.dev/playground) runs the renderer compiled to WebAssembly. The `wasm/` crate (`cship-wasm`) wraps `cship::playground::render`, and `wasm/build.sh` writes the module and its JS glue to `docs/.vitepress/wasm/`, which is gitignored and built in CI. Code that needs a subprocess, the network, credentials or the terminal is compiled out or stubbed under `#[cfg(target_arch = "wasm32")]`, so keep new code of that kind behind the same gates. CI builds the wasm target on every pull request. To build and preview it locally you need Node.js and the `wasm-bindgen-cli` version pinned in `wasm/Cargo.toml`:
+The [playground](https://cship.dev/playground) runs the renderer compiled to WebAssembly. The `wasm/` crate (`cship-wasm`) wraps `cship::playground::render`, and `wasm/build.sh` writes the module and its JS glue to `docs/.vitepress/wasm/`, which is gitignored and built in CI. Code that needs a subprocess, the network, credentials or the terminal is compiled out or stubbed under `#[cfg(target_arch = "wasm32")]`, so keep new code of that kind behind the same gates. CI builds the wasm target on every pull request. To build and preview it locally you need Node.js 22 or newer (CI uses 24) and the `wasm-bindgen-cli` version pinned in `wasm/Cargo.toml`:
 
 ```sh
 rustup target add wasm32-unknown-unknown

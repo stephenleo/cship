@@ -28,15 +28,18 @@ jobs:
           fi
       - name: Build the playground's wasm renderer
         run: wasm/build.sh
-      - name: Setup Node 20
+      - name: Setup Node 24
         uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: docs/package-lock.json
       - name: Docs link tests, including a wasm render of every linked config
         working-directory: docs
         run: npm ci && npm test
+      - name: Build the docs site, as Deploy Docs does
+        working-directory: docs
+        run: npm run docs:build
 
   test:
     name: Test (${{ matrix.os }})
