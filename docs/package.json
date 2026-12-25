@@ -2,6 +2,9 @@
   "name": "cship-docs",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "docs:dev": "vitepress dev --host",
     "docs:build": "cp ../install.sh public/install.sh && cp -r examples public/examples && vitepress build",
