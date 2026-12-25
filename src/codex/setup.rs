@@ -147,10 +147,8 @@ pub(crate) fn command_line_runs_cship(command: &str) -> bool {
     is_cship_program(program)
 }
 
-/// Write `doc` to `<codex_home>/config.toml`, first backing up `original` (the
-/// file's old text, when there was a file) as `config.toml.cship-backup-<now>`.
-/// The new text goes to a sibling temp file that is then renamed over the
-/// config, so a failure never leaves a half-written config behind. Returns the
+/// Write `doc` to `<codex_home>/config.toml` with [`replace_file`], backing up
+/// `original` (the file's old text, when there was a file) first. Returns the
 /// backup path, when one was written.
 pub(crate) fn write_config(
     codex_home: &Path,
@@ -158,24 +156,96 @@ pub(crate) fn write_config(
     doc: &DocumentMut,
     now: u64,
 ) -> Result<Option<PathBuf>, String> {
-    let config_path = codex_home.join("config.toml");
     std::fs::create_dir_all(codex_home)
         .map_err(|e| format!("cannot create {}: {e}", codex_home.display()))?;
+    replace_file(
+        &codex_home.join("config.toml"),
+        original,
+        &doc.to_string(),
+        now,
+    )
+}
+
+/// Replace the file at `path` with `contents` without ever leaving it
+/// half-written. When `original` (the file's old text) is given, it is first
+/// saved next to `path` as `<name>.cship-backup-<now>` (with `-1`, `-2`, ...
+/// added if that name is taken). The new text goes to a temp file beside the
+/// real file, which is then renamed over it. A symlinked `path` is followed,
+/// so the link keeps pointing at the updated file, and the old file's
+/// permissions carry over to both the backup and the new file. Returns the
+/// backup path, when one was written.
+pub(crate) fn replace_file(
+    path: &Path,
+    original: Option<&str>,
+    contents: &str,
+    now: u64,
+) -> Result<Option<PathBuf>, String> {
+    let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let permissions = std::fs::metadata(&target).ok().map(|m| m.permissions());
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+
     let mut backup = None;
     if let Some(text) = original {
-        let path = codex_home.join(format!("config.toml.cship-backup-{now}"));
-        std::fs::write(&path, text)
-            .map_err(|e| format!("cannot write backup {}: {e}", path.display()))?;
-        backup = Some(path);
+        let backup_path = write_new_backup(path, &name, text, now)?;
+        if let Some(perms) = &permissions {
+            let _ = std::fs::set_permissions(&backup_path, perms.clone());
+        }
+        backup = Some(backup_path);
     }
-    let tmp = codex_home.join("config.toml.cship-tmp");
-    std::fs::write(&tmp, doc.to_string())
-        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, &config_path).map_err(|e| {
+
+    let target_name = target
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or(name);
+    let tmp = target.with_file_name(format!("{target_name}.cship-tmp"));
+    let written = std::fs::write(&tmp, contents).and_then(|()| match &permissions {
+        Some(perms) => std::fs::set_permissions(&tmp, perms.clone()),
+        None => Ok(()),
+    });
+    if let Err(e) = written {
         let _ = std::fs::remove_file(&tmp);
-        format!("cannot replace {}: {e}", config_path.display())
+        return Err(format!("cannot write {}: {e}", tmp.display()));
+    }
+    std::fs::rename(&tmp, &target).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot replace {}: {e}", target.display())
     })?;
     Ok(backup)
+}
+
+/// Write `text` to a backup file next to `path` that does not exist yet, so an
+/// earlier backup from the same second is never overwritten.
+fn write_new_backup(path: &Path, name: &str, text: &str, now: u64) -> Result<PathBuf, String> {
+    use std::io::Write;
+    for n in 0..100u32 {
+        let suffix = if n == 0 {
+            String::new()
+        } else {
+            format!("-{n}")
+        };
+        let candidate = path.with_file_name(format!("{name}.cship-backup-{now}{suffix}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut file) => {
+                return file
+                    .write_all(text.as_bytes())
+                    .map(|()| candidate.clone())
+                    .map_err(|e| format!("cannot write backup {}: {e}", candidate.display()));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("cannot write backup {}: {e}", candidate.display())),
+        }
+    }
+    Err(format!(
+        "cannot pick a free backup name next to {}",
+        path.display()
+    ))
 }
 
 /// Merge the settings into `<codex_home>/config.toml`. `now` names the backup.
@@ -476,5 +546,51 @@ mod tests {
         let report = setup(&home, 0).unwrap();
         assert_eq!(report.added.len(), 3);
         assert!(home.join("config.toml").exists());
+    }
+
+    #[test]
+    fn test_replace_file_backs_up_and_never_overwrites_a_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "one").unwrap();
+        let first = replace_file(&path, Some("one"), "two", 7).unwrap().unwrap();
+        let second = replace_file(&path, Some("two"), "three", 7)
+            .unwrap()
+            .unwrap();
+        assert_eq!(first, dir.path().join("settings.json.cship-backup-7"));
+        assert_eq!(second, dir.path().join("settings.json.cship-backup-7-1"));
+        assert_eq!(std::fs::read_to_string(&first).unwrap(), "one");
+        assert_eq!(std::fs::read_to_string(&second).unwrap(), "two");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "three");
+        assert!(!dir.path().join("settings.json.cship-tmp").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_replace_file_follows_symlink_and_keeps_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let real_dir = dir.path().join("dotfiles");
+        std::fs::create_dir(&real_dir).unwrap();
+        let real = real_dir.join("config.toml");
+        std::fs::write(&real, "old").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let link = dir.path().join("config.toml");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+
+        let backup = replace_file(&link, Some("old"), "new", 9).unwrap().unwrap();
+
+        assert!(
+            std::fs::symlink_metadata(&link)
+                .unwrap()
+                .file_type()
+                .is_symlink(),
+            "the link stays a link"
+        );
+        assert_eq!(std::fs::read_to_string(&real).unwrap(), "new");
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&real), 0o600);
+        assert_eq!(mode(&backup), 0o600);
+        assert_eq!(std::fs::read_to_string(&backup).unwrap(), "old");
     }
 }
