@@ -12,10 +12,12 @@
 /// # Credential lookup by OS
 ///
 /// - **macOS**: reads from the system Keychain using
-///   `security find-generic-password -s <service> -w`, where `<service>` is
-///   `"Claude Code-credentials"` for the default config dir and
-///   `"Claude Code-credentials-<hash>"` when `CLAUDE_CONFIG_DIR` is set (see
-///   [`keychain_service_name`]).
+///   `security find-generic-password -a <user> -s <service> -w`, where `<user>`
+///   is the login name (`$USER`, else `$LOGNAME`) that Claude Code stores its
+///   item under, and `<service>` is `"Claude Code-credentials"` for the default
+///   config dir and `"Claude Code-credentials-<hash>"` when `CLAUDE_CONFIG_DIR`
+///   is set (see [`keychain_service_name`]). When that finds nothing usable it
+///   falls back to the service name alone (see [`keychain_lookup_args`]).
 ///
 /// - **Linux**: attempts `<config dir>/.credentials.json` first (the path Claude
 ///   Code uses on Linux and WSL2, where gnome-keyring / D-Bus is typically
@@ -61,11 +63,58 @@ pub fn get_oauth_token() -> Result<String, String> {
     // CI gap: macOS path only compiled on target_os = "macos".
     // Validated by code review only — cannot be tested in WSL2/ubuntu CI.
     //
-    // `security find-generic-password -s <service> -w` prints the stored password
-    // (the JSON blob) to stdout and exits 0 on success, non-zero if not found.
-    // No `-a <account>` flag is needed — the service name alone is unique.
+    // `security find-generic-password ... -w` prints the stored password (the
+    // JSON blob) to stdout and exits 0 on success, non-zero if not found.
     let service = keychain_service_name(config_dir_env().as_deref());
-    get_oauth_token_with_cmd("security", &["find-generic-password", "-s", &service, "-w"])
+    let account = ["USER", "LOGNAME"]
+        .into_iter()
+        .filter_map(|var| std::env::var(var).ok())
+        .find(|v| !v.is_empty());
+    first_token(
+        "security",
+        &keychain_lookup_args(&service, account.as_deref()),
+    )
+}
+
+/// The `security` argument lists to try, in order, for the macOS credential.
+/// The service name is not always unique: a keychain can hold a second
+/// `Claude Code-credentials` item (seen with the account `unknown`) that
+/// `security` returns first. Claude Code stores its own item under the login
+/// name, so that account is tried first, then the service name alone, which is
+/// how cship looked it up before and still finds an item stored under another
+/// account.
+#[cfg(any(target_os = "macos", test))]
+fn keychain_lookup_args(service: &str, account: Option<&str>) -> Vec<Vec<String>> {
+    let mut attempts = Vec::new();
+    if let Some(account) = account {
+        attempts.push(
+            ["find-generic-password", "-a", account, "-s", service, "-w"]
+                .map(String::from)
+                .to_vec(),
+        );
+    }
+    attempts.push(
+        ["find-generic-password", "-s", service, "-w"]
+            .map(String::from)
+            .to_vec(),
+    );
+    attempts
+}
+
+/// Run `tool` with each argument list in turn and return the first token found.
+/// When none yields a token, the last attempt's error is returned.
+#[cfg(any(target_os = "macos", all(test, not(target_os = "windows"))))]
+fn first_token(tool: &str, attempts: &[Vec<String>]) -> Result<String, String> {
+    let mut last =
+        Err("Claude Code credentials not found — authenticate in Claude Code first".into());
+    for args in attempts {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        last = get_oauth_token_with_cmd(tool, &args);
+        if last.is_ok() {
+            break;
+        }
+    }
+    last
 }
 
 #[cfg(target_os = "linux")]
@@ -332,6 +381,70 @@ mod tests {
         assert!(
             msg.contains("authenticate in Claude Code first"),
             "expected credential-not-found hint in error: {msg}"
+        );
+    }
+
+    #[test]
+    fn test_keychain_lookup_tries_login_account_first() {
+        assert_eq!(
+            keychain_lookup_args("Claude Code-credentials", Some("alice")),
+            vec![
+                vec![
+                    "find-generic-password",
+                    "-a",
+                    "alice",
+                    "-s",
+                    "Claude Code-credentials",
+                    "-w"
+                ],
+                vec![
+                    "find-generic-password",
+                    "-s",
+                    "Claude Code-credentials",
+                    "-w"
+                ],
+            ]
+        );
+        assert_eq!(
+            keychain_lookup_args("Claude Code-credentials", None),
+            vec![vec![
+                "find-generic-password",
+                "-s",
+                "Claude Code-credentials",
+                "-w"
+            ]]
+        );
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    #[test]
+    fn test_first_token_falls_back_and_stops_at_first_success() {
+        let json =
+            |t: &str| format!(r#"printf '%s' '{{"claudeAiOauth":{{"accessToken":"{t}"}}}}'"#);
+        let args = |script: String| vec!["-c".to_string(), script];
+        // The account lookup misses, the service-only lookup finds the token.
+        let got = first_token(
+            "/bin/sh",
+            &[args("exit 1".into()), args(json("sk-fallback"))],
+        );
+        assert_eq!(got.as_deref(), Ok("sk-fallback"));
+        // The account lookup wins; the later attempt is never used.
+        let got = first_token(
+            "/bin/sh",
+            &[args(json("sk-account")), args(json("sk-other"))],
+        );
+        assert_eq!(got.as_deref(), Ok("sk-account"));
+        // A malformed item under the account falls through to the next lookup.
+        let got = first_token(
+            "/bin/sh",
+            &[args("printf '{}'".into()), args(json("sk-fallback"))],
+        );
+        assert_eq!(got.as_deref(), Ok("sk-fallback"));
+        // Nothing found: the last error is returned.
+        let err = first_token("/bin/sh", &[args("exit 1".into()), args("exit 1".into())]);
+        assert!(
+            err.unwrap_err()
+                .contains("authenticate in Claude Code first")
         );
     }
 
