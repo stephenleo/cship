@@ -19,6 +19,8 @@ To set it up by hand, add this to `~/.gemini/antigravity-cli/settings.json` (on 
 
 To use a specific config file, pass it in the command, such as `"command": "cship --config /absolute/path/to/cship.toml"`.
 
+`cship uninstall` removes this `statusLine` entry again, as long as its command runs cship. A `statusLine` for another tool is kept.
+
 cship recognizes agy by the top-level `"product": "antigravity"` in the session JSON. Run `cship explain` with a captured payload on stdin to check what each module renders.
 
 ## What maps from Antigravity CLI

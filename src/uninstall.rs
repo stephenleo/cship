@@ -1,20 +1,46 @@
-//! `cship uninstall` — removes binary, settings.json statusline entry, and cache dirs.
+//! `cship uninstall`: removes the binary, the cship status line from each
+//! agent's config, and the cache dirs.
+//!
+//! The agent configs are the ones the installers write:
+//!
+//! - Claude Code: `statusLine` in `~/.claude/settings.json`
+//! - Antigravity CLI: `statusLine` in `~/.gemini/antigravity-cli/settings.json`
+//! - Codex: `[mcp_servers.cship]` and `tui.status_line_provider` in
+//!   `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`), the entries
+//!   `cship codex-setup` adds
+//!
+//! Each entry is removed only when it runs cship, so a status line set up for
+//! another tool is kept. The `features.tui_extensions_statusline` flag that
+//! `codex-setup` also writes is left alone, since other status line providers
+//! need it too.
+//!
 //! Intentionally leaves `[cship.*]` sections in `starship.toml` intact (FR44).
+
+use std::path::Path;
+
+use toml_edit::{DocumentMut, Item, Table, Value};
+
+use crate::codex::setup::{
+    SERVER_NAME, command_line_runs_cship, default_codex_home, is_cship_program, write_config,
+};
 
 pub fn run() {
     let home = match crate::platform::home_dir() {
         Some(h) => h,
         None => {
-            println!("Cannot determine home directory — set CLAUDE_HOME. Aborting uninstall.");
+            println!("Cannot determine home directory; set CLAUDE_HOME. Aborting uninstall.");
             return;
         }
     };
     remove_binary(&home);
     remove_statusline_from_settings(&home);
+    remove_statusline_from_antigravity(&home);
+    let codex_home = default_codex_home().unwrap_or_else(|| home.join(".codex"));
+    remove_codex_config(&codex_home, crate::clock::now_epoch());
     remove_cache_directories(&home);
 }
 
-fn remove_binary(home: &std::path::Path) {
+fn remove_binary(home: &Path) {
     #[cfg(not(target_os = "windows"))]
     let candidates = vec![home.join(".local/bin/cship"), home.join(".cargo/bin/cship")];
     #[cfg(target_os = "windows")]
@@ -46,19 +72,35 @@ fn remove_binary(home: &std::path::Path) {
                 Err(e) => println!("Could not remove {}: {e}", bin.display()),
             }
         } else {
-            println!("Binary not found at {} — skipping.", bin.display());
+            println!("Binary not found at {}, skipping.", bin.display());
         }
     }
 }
 
-fn remove_statusline_from_settings(home: &std::path::Path) {
-    let path = home.join(".claude/settings.json");
+/// Claude Code's `~/.claude/settings.json`.
+fn remove_statusline_from_settings(home: &Path) {
+    remove_cship_statusline(&home.join(".claude").join("settings.json"));
+}
 
+/// Antigravity CLI's `~/.gemini/antigravity-cli/settings.json`, which takes the
+/// same `statusLine` entry as Claude Code.
+fn remove_statusline_from_antigravity(home: &Path) {
+    remove_cship_statusline(
+        &home
+            .join(".gemini")
+            .join("antigravity-cli")
+            .join("settings.json"),
+    );
+}
+
+/// Remove `statusLine` from the JSON settings file at `path` when its
+/// `command` runs cship. Any other `statusLine` is kept and reported.
+fn remove_cship_statusline(path: &Path) {
     if !path.exists() {
-        println!("settings.json not found at {} — skipping.", path.display());
+        println!("{} not found, skipping.", path.display());
         return;
     }
-    let raw = match std::fs::read_to_string(&path) {
+    let raw = match std::fs::read_to_string(path) {
         Ok(s) => s,
         Err(e) => {
             println!("Could not read {}: {e}", path.display());
@@ -72,32 +114,168 @@ fn remove_statusline_from_settings(home: &std::path::Path) {
             return;
         }
     };
-    if map.remove("statusLine").is_some() {
-        let updated = match serde_json::to_string_pretty(&map) {
-            Ok(s) => s,
-            Err(e) => {
-                println!("Could not serialize {}: {e}", path.display());
-                return;
-            }
-        };
-        match std::fs::write(&path, updated + "\n") {
-            Ok(()) => println!("Removed \"statusLine\" from {}", path.display()),
-            Err(e) => println!("Could not write {}: {e}", path.display()),
+    let Some(status_line) = map.get("statusLine") else {
+        println!("\"statusLine\" not found in {}, skipping.", path.display());
+        return;
+    };
+    let command = status_line
+        .get("command")
+        .and_then(serde_json::Value::as_str);
+    match command {
+        Some(cmd) if command_line_runs_cship(cmd) => {}
+        _ => {
+            println!(
+                "Kept \"statusLine\" in {}: it runs {}, not cship.",
+                path.display(),
+                command.map_or_else(|| "no command".to_string(), |c| format!("{c:?}"))
+            );
+            return;
         }
-    } else {
-        println!("\"statusLine\" not found in {} — skipping.", path.display());
+    }
+    map.remove("statusLine");
+    let updated = match serde_json::to_string_pretty(&map) {
+        Ok(s) => s,
+        Err(e) => {
+            println!("Could not serialize {}: {e}", path.display());
+            return;
+        }
+    };
+    match std::fs::write(path, updated + "\n") {
+        Ok(()) => println!("Removed \"statusLine\" from {}", path.display()),
+        Err(e) => println!("Could not write {}: {e}", path.display()),
     }
 }
 
-fn remove_cache_directories(home: &std::path::Path) {
+/// Undo `cship codex-setup` in `<codex_home>/config.toml`: remove
+/// `[mcp_servers.cship]` when it runs cship and `tui.status_line_provider`
+/// when it points at the `cship` server. Comments and formatting are kept, and
+/// the file is backed up as `config.toml.cship-backup-<now>` before it changes.
+fn remove_codex_config(codex_home: &Path, now: u64) {
+    let path = codex_home.join("config.toml");
+    let original = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            println!("{} not found, skipping.", path.display());
+            return;
+        }
+        Err(e) => {
+            println!("Could not read {}: {e}", path.display());
+            return;
+        }
+    };
+    let mut doc: DocumentMut = match original.parse() {
+        Ok(doc) => doc,
+        Err(e) => {
+            println!("Could not parse {}: {e}", path.display());
+            return;
+        }
+    };
+    let (removed, kept) = remove_codex_entries(&mut doc);
+    for note in &kept {
+        println!("Kept {note} in {}.", path.display());
+    }
+    if removed.is_empty() {
+        if kept.is_empty() {
+            println!("No cship entries found in {}, skipping.", path.display());
+        }
+        return;
+    }
+    match write_config(codex_home, Some(&original), &doc, now) {
+        Ok(backup) => {
+            let backup = backup.map_or_else(String::new, |b| format!(" (backup: {})", b.display()));
+            println!(
+                "Removed {} from {}{backup}",
+                removed.join(" and "),
+                path.display()
+            );
+        }
+        Err(e) => println!("Could not update {}: {e}", path.display()),
+    }
+}
+
+/// Remove cship's Codex entries from `doc`. Returns the keys removed and, for
+/// entries left in place because they are not cship's, a note saying why.
+fn remove_codex_entries(doc: &mut DocumentMut) -> (Vec<String>, Vec<String>) {
+    let mut removed = Vec::new();
+    let mut kept = Vec::new();
+    let root = doc.as_table_mut();
+
+    // [mcp_servers.cship]
+    if let Some(servers) = root
+        .get_mut("mcp_servers")
+        .and_then(Item::as_table_like_mut)
+        && let Some(server) = servers.get(SERVER_NAME)
+    {
+        let command = server
+            .as_table_like()
+            .and_then(|t| t.get("command"))
+            .and_then(Item::as_str);
+        match command {
+            Some(cmd) if is_cship_program(cmd) => {
+                servers.remove(SERVER_NAME);
+                removed.push(format!("mcp_servers.{SERVER_NAME}"));
+            }
+            _ => kept.push(format!(
+                "mcp_servers.{SERVER_NAME}: it runs {}, not cship",
+                command.map_or_else(|| "no command".to_string(), |c| format!("{c:?}"))
+            )),
+        }
+        remove_if_emptied(root, "mcp_servers");
+    }
+
+    // [tui] status_line_provider = { server = "cship", tool = "statusline" }
+    if let Some(tui) = root.get_mut("tui").and_then(Item::as_table_like_mut)
+        && let Some(provider) = tui.get("status_line_provider")
+    {
+        let server = provider
+            .as_table_like()
+            .and_then(|t| t.get("server"))
+            .and_then(Item::as_str);
+        if server == Some(SERVER_NAME) {
+            tui.remove("status_line_provider");
+            removed.push("tui.status_line_provider".to_string());
+        } else {
+            kept.push(format!(
+                "tui.status_line_provider: it selects {}, not cship",
+                server.map_or_else(|| "no server".to_string(), |s| format!("server {s:?}"))
+            ));
+        }
+        remove_if_emptied(root, "tui");
+    }
+
+    (removed, kept)
+}
+
+/// Drop the table at `key` when removing cship's entry left it empty, so no
+/// bare `[tui]` header stays behind. A table with a comment above its header
+/// is kept, since dropping it would drop the comment too.
+fn remove_if_emptied(root: &mut Table, key: &str) {
+    let empty = match root.get(key) {
+        Some(Item::Table(t)) => {
+            t.is_empty()
+                && !t
+                    .decor()
+                    .prefix()
+                    .and_then(|p| p.as_str())
+                    .is_some_and(|p| p.contains('#'))
+        }
+        Some(Item::Value(Value::InlineTable(t))) => t.is_empty(),
+        _ => false,
+    };
+    if empty {
+        root.remove(key);
+    }
+}
+
+fn remove_cache_directories(home: &Path) {
     let projects = home.join(".claude/projects");
     if !projects.exists() {
-        println!("No .claude/projects directory found — skipping cache cleanup.");
+        println!("No .claude/projects directory found, skipping cache cleanup.");
         return;
     }
     // Walk one level deep: ~/.claude/projects/{hash}/cship/
     let Ok(entries) = std::fs::read_dir(&projects) else {
-        println!("Could not read .claude/projects directory — skipping cache cleanup.");
+        println!("Could not read .claude/projects directory, skipping cache cleanup.");
         return;
     };
     let mut removed = 0usize;
@@ -113,7 +291,7 @@ fn remove_cache_directories(home: &std::path::Path) {
             if removed == 1 { "y" } else { "ies" }
         );
     } else {
-        println!("No cship cache directories found — skipping.");
+        println!("No cship cache directories found, skipping.");
     }
 }
 
@@ -183,7 +361,7 @@ mod tests {
     #[test]
     fn test_remove_binary_absent() {
         with_tempdir(|home| {
-            // No binary created — should not panic
+            // No binary created, should not panic
             remove_binary(home);
         });
     }
@@ -238,7 +416,7 @@ mod tests {
     #[test]
     fn test_remove_statusline_no_file() {
         with_tempdir(|home| {
-            // No settings.json created — should not panic
+            // No settings.json created, should not panic
             remove_statusline_from_settings(home);
         });
     }
@@ -253,6 +431,212 @@ mod tests {
             // Should not panic
             remove_statusline_from_settings(home);
         });
+    }
+
+    fn write_file(path: &std::path::Path, text: &str) {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn test_command_line_runs_cship() {
+        for cmd in [
+            "cship",
+            "  cship  ",
+            "cship --config /x/cship.toml",
+            "/home/u/.local/bin/cship",
+            "~/.cargo/bin/cship --config ~/.config/cship.toml",
+            r"C:\Users\u\.local\bin\cship.exe",
+            r#""C:\Program Files\cship\cship.exe" --config c.toml"#,
+            "'/opt/my tools/cship' explain",
+            "CShip.EXE",
+        ] {
+            assert!(command_line_runs_cship(cmd), "{cmd:?} runs cship");
+        }
+        for cmd in [
+            "",
+            "starship statusline",
+            "/usr/bin/notcship",
+            "cship-wrapper.sh",
+            "/opt/cship/bin/other",
+            "bash -c cship",
+            "\"/opt/cship",
+        ] {
+            assert!(!command_line_runs_cship(cmd), "{cmd:?} does not run cship");
+        }
+    }
+
+    #[test]
+    fn test_remove_statusline_with_path_and_args() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        write_file(
+            &path,
+            r#"{"theme":"dark","statusLine":{"type":"command","command":"/home/u/.local/bin/cship --config /x.toml"},"model":"opus"}"#,
+        );
+        remove_cship_statusline(&path);
+        let parsed: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            parsed,
+            serde_json::json!({"theme": "dark", "model": "opus"})
+        );
+    }
+
+    #[test]
+    fn test_non_cship_statusline_is_kept() {
+        with_tempdir(|home| {
+            let original = r#"{"statusLine":{"type":"command","command":"starship statusline"},"otherKey":"value"}"#;
+            let claude = home.join(".claude/settings.json");
+            let agy = home.join(".gemini/antigravity-cli/settings.json");
+            write_file(&claude, original);
+            write_file(&agy, original);
+            remove_statusline_from_settings(home);
+            remove_statusline_from_antigravity(home);
+            assert_eq!(std::fs::read_to_string(&claude).unwrap(), original);
+            assert_eq!(std::fs::read_to_string(&agy).unwrap(), original);
+        });
+    }
+
+    #[test]
+    fn test_statusline_without_command_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let original = r#"{"statusLine":{"type":"static","text":"hi"}}"#;
+        write_file(&path, original);
+        remove_cship_statusline(&path);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn test_remove_antigravity_statusline() {
+        with_tempdir(|home| {
+            let path = home.join(".gemini/antigravity-cli/settings.json");
+            write_file(
+                &path,
+                r#"{"statusLine":{"type":"command","command":"cship"},"ui":{"theme":"x"}}"#,
+            );
+            remove_statusline_from_antigravity(home);
+            let parsed: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            assert_eq!(parsed, serde_json::json!({"ui": {"theme": "x"}}));
+        });
+    }
+
+    #[test]
+    fn test_missing_agent_configs_are_skipped() {
+        with_tempdir(|home| {
+            remove_statusline_from_settings(home);
+            remove_statusline_from_antigravity(home);
+            let codex_home = home.join(".codex");
+            remove_codex_config(&codex_home, 0);
+            assert!(!home.join(".claude").exists(), "nothing created");
+            assert!(!home.join(".gemini").exists(), "nothing created");
+            assert!(!codex_home.exists(), "nothing created");
+        });
+    }
+
+    /// Run the Codex step on `original` in a fresh temp dir and return the
+    /// resulting config text and the dir.
+    fn codex_on(original: &str) -> (String, tempfile::TempDir) {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("config.toml"), original).unwrap();
+        remove_codex_config(dir.path(), 1_700_000_000);
+        let out = std::fs::read_to_string(dir.path().join("config.toml")).unwrap();
+        (out, dir)
+    }
+
+    #[test]
+    fn test_codex_removal_keeps_comments_and_unrelated_keys() {
+        let original = "\
+# my codex config
+model = \"gpt-5.5\" # pinned
+
+[features]
+# needed on older Codex
+tui_extensions_statusline = true
+web_search = true
+
+[tui]
+animations = false # keep me
+status_line_provider = { server = \"cship\", tool = \"statusline\" }
+
+[mcp_servers.cship]
+command = \"cship\"
+args = [\"codex-mcp\"]
+
+# another server
+[mcp_servers.other]
+command = \"other\"
+";
+        let (out, dir) = codex_on(original);
+        let expected = "\
+# my codex config
+model = \"gpt-5.5\" # pinned
+
+[features]
+# needed on older Codex
+tui_extensions_statusline = true
+web_search = true
+
+[tui]
+animations = false # keep me
+
+# another server
+[mcp_servers.other]
+command = \"other\"
+";
+        assert_eq!(out, expected);
+        let backup = dir.path().join("config.toml.cship-backup-1700000000");
+        assert_eq!(std::fs::read_to_string(backup).unwrap(), original);
+        assert!(!dir.path().join("config.toml.cship-tmp").exists());
+    }
+
+    #[test]
+    fn test_codex_removal_drops_tables_left_empty() {
+        // What `cship codex-setup` writes into an empty config.
+        let original = "[mcp_servers.cship]\ncommand = \"cship\"\nargs = [\"codex-mcp\"]\n\n[features]\ntui_extensions_statusline = true\n\n[tui]\nstatus_line_provider = { server = \"cship\", tool = \"statusline\" }\n";
+        let (out, _dir) = codex_on(original);
+        assert_eq!(out, "\n[features]\ntui_extensions_statusline = true\n");
+    }
+
+    #[test]
+    fn test_codex_removal_handles_dotted_and_inline_tables() {
+        let original = "tui.status_line_provider = { server = \"cship\", tool = \"statusline\" }\nmcp_servers = { cship = { command = \"/home/u/.local/bin/cship\", args = [\"codex-mcp\"] }, other = { command = \"x\" } }\n";
+        let (out, _dir) = codex_on(original);
+        let t: toml::Table = toml::from_str(&out).unwrap();
+        assert!(t.get("tui").is_none(), "{out}");
+        assert!(t["mcp_servers"].get("cship").is_none(), "{out}");
+        assert_eq!(t["mcp_servers"]["other"]["command"].as_str(), Some("x"));
+    }
+
+    #[test]
+    fn test_codex_non_cship_entries_are_kept() {
+        let original = "[tui]\nstatus_line_provider = { server = \"work\", tool = \"usage\" }\n\n[mcp_servers.cship]\ncommand = \"/opt/other-tool\"\nargs = [\"serve\"]\n";
+        let (out, dir) = codex_on(original);
+        assert_eq!(out, original, "file untouched");
+        assert_eq!(
+            std::fs::read_dir(dir.path()).unwrap().count(),
+            1,
+            "no backup when nothing changes"
+        );
+    }
+
+    #[test]
+    fn test_codex_non_cship_mcp_server_kept_while_cship_provider_removed() {
+        let original = "[tui]\nstatus_line_provider = { server = \"cship\", tool = \"statusline\" }\n\n[mcp_servers.cship]\ncommand = \"node\"\nargs = [\"my-server.js\"]\n";
+        let (out, _dir) = codex_on(original);
+        assert_eq!(
+            out,
+            "\n[mcp_servers.cship]\ncommand = \"node\"\nargs = [\"my-server.js\"]\n"
+        );
+    }
+
+    #[test]
+    fn test_codex_invalid_toml_is_left_alone() {
+        let (out, dir) = codex_on("[tui\nbroken");
+        assert_eq!(out, "[tui\nbroken");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
@@ -271,7 +655,7 @@ mod tests {
     #[test]
     fn test_remove_cache_dirs_absent() {
         with_tempdir(|home| {
-            // No .claude/projects directory — should not panic
+            // No .claude/projects directory, should not panic
             remove_cache_directories(home);
         });
     }

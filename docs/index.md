@@ -169,6 +169,14 @@ brew install stephenleo/cship/cship
 
 It installs the prebuilt release binary for your OS and CPU (macOS arm64/x86_64, Linux x86_64/aarch64), so no Rust toolchain is needed. `brew update && brew upgrade cship` moves to a new release once the formula has been updated for it. Homebrew does not write a config or touch your Claude Code settings, so create a starter config with `cship preset default -o ~/.config/cship.toml` and add the `statusLine` entry to your Claude Code `settings.json` as shown for `cargo` above.
 
+### Uninstall {#uninstall}
+
+```sh
+cship uninstall
+```
+
+Removes the `cship` binary from `~/.local/bin` and `~/.cargo/bin` (on Windows also `%LOCALAPPDATA%\Programs\cship`), cship's cache directories under `~/.claude/projects`, and the cship status line from each coding agent: the `statusLine` entry in `~/.claude/settings.json` (Claude Code) and `~/.gemini/antigravity-cli/settings.json` (Antigravity CLI), and the `[mcp_servers.cship]` server and `tui.status_line_provider` setting that `cship codex-setup` added to `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`). An entry is removed only when it runs cship, so a status line from another tool is kept and reported. Codex's `config.toml` keeps its comments and formatting, is backed up as `config.toml.cship-backup-<timestamp>` before it changes, and keeps the `features.tui_extensions_statusline` flag. Your `cship.toml` and `[cship.*]` sections in `starship.toml` are left in place. A binary installed by Homebrew or Nix is removed with `brew uninstall cship` or `nix profile remove cship`.
+
 ## Nerd Fonts (optional)
 
 CShip supports [Nerd Fonts](https://www.nerdfonts.com) — patched fonts that add thousands of icons your terminal can render as glyphs. With a Nerd Font active, you can use icon symbols as `symbol` values in any module config instead of plain text or emoji.

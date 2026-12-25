@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use toml_edit::{DocumentMut, InlineTable, Item, Table, TableLike, value};
 
-const SERVER_NAME: &str = "cship";
+pub(crate) const SERVER_NAME: &str = "cship";
 const TOOL_NAME: &str = "statusline";
 const FEATURE_KEY: &str = "tui_extensions_statusline";
 
@@ -75,7 +75,7 @@ pub fn run(codex_home: Option<&Path>) -> i32 {
 }
 
 /// `$CODEX_HOME`, else `~/.codex`, matching Codex's own lookup.
-fn default_codex_home() -> Option<PathBuf> {
+pub(crate) fn default_codex_home() -> Option<PathBuf> {
     std::env::var_os("CODEX_HOME")
         .filter(|v| !v.is_empty())
         .map(PathBuf::from)
@@ -119,6 +119,65 @@ fn runs_this_cship(command: &str) -> bool {
     command == SERVER_NAME || std::env::current_exe().is_ok_and(|exe| exe == Path::new(command))
 }
 
+/// Whether `program` names a cship binary: the bare name `cship`, or any path
+/// whose last component is `cship` or `cship.exe`. Both `/` and `\` count as
+/// separators, so a Windows path is recognized on every platform. Unlike
+/// [`runs_this_cship`], this accepts any install location, which is what
+/// `cship uninstall` needs to tell its own entries from another tool's.
+pub(crate) fn is_cship_program(program: &str) -> bool {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+    name.eq_ignore_ascii_case("cship") || name.eq_ignore_ascii_case("cship.exe")
+}
+
+/// Whether a shell command line, such as a `statusLine` command, runs cship:
+/// its first word (or a leading quoted path) passes [`is_cship_program`].
+/// Arguments after it, such as `--config <file>`, are ignored.
+pub(crate) fn command_line_runs_cship(command: &str) -> bool {
+    let command = command.trim_start();
+    let program = match command.chars().next() {
+        Some(quote @ ('"' | '\'')) => {
+            let rest = &command[1..];
+            match rest.find(quote) {
+                Some(end) => &rest[..end],
+                None => return false,
+            }
+        }
+        _ => command.split_whitespace().next().unwrap_or(""),
+    };
+    is_cship_program(program)
+}
+
+/// Write `doc` to `<codex_home>/config.toml`, first backing up `original` (the
+/// file's old text, when there was a file) as `config.toml.cship-backup-<now>`.
+/// The new text goes to a sibling temp file that is then renamed over the
+/// config, so a failure never leaves a half-written config behind. Returns the
+/// backup path, when one was written.
+pub(crate) fn write_config(
+    codex_home: &Path,
+    original: Option<&str>,
+    doc: &DocumentMut,
+    now: u64,
+) -> Result<Option<PathBuf>, String> {
+    let config_path = codex_home.join("config.toml");
+    std::fs::create_dir_all(codex_home)
+        .map_err(|e| format!("cannot create {}: {e}", codex_home.display()))?;
+    let mut backup = None;
+    if let Some(text) = original {
+        let path = codex_home.join(format!("config.toml.cship-backup-{now}"));
+        std::fs::write(&path, text)
+            .map_err(|e| format!("cannot write backup {}: {e}", path.display()))?;
+        backup = Some(path);
+    }
+    let tmp = codex_home.join("config.toml.cship-tmp");
+    std::fs::write(&tmp, doc.to_string())
+        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, &config_path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("cannot replace {}: {e}", config_path.display())
+    })?;
+    Ok(backup)
+}
+
 /// Merge the settings into `<codex_home>/config.toml`. `now` names the backup.
 pub(crate) fn setup(codex_home: &Path, now: u64) -> Result<Report, String> {
     let config_path = codex_home.join("config.toml");
@@ -145,23 +204,7 @@ pub(crate) fn setup(codex_home: &Path, now: u64) -> Result<Report, String> {
         return Ok(report);
     }
 
-    std::fs::create_dir_all(codex_home)
-        .map_err(|e| format!("cannot create {}: {e}", codex_home.display()))?;
-    if let Some(text) = &original {
-        let backup = codex_home.join(format!("config.toml.cship-backup-{now}"));
-        std::fs::write(&backup, text)
-            .map_err(|e| format!("cannot write backup {}: {e}", backup.display()))?;
-        report.backup = Some(backup);
-    }
-    // Write to a sibling temp file and rename, so a failure never leaves a
-    // half-written config behind.
-    let tmp = codex_home.join("config.toml.cship-tmp");
-    std::fs::write(&tmp, doc.to_string())
-        .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, &config_path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("cannot replace {}: {e}", config_path.display())
-    })?;
+    report.backup = write_config(codex_home, original.as_deref(), &doc, now)?;
     Ok(report)
 }
 
