@@ -16,7 +16,7 @@
 
 mod log;
 mod mcp;
-mod setup;
+pub(crate) mod setup;
 mod snapshot;
 mod ui_tree;
 

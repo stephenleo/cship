@@ -20,7 +20,7 @@ struct Cli {
 enum Commands {
     /// Show each native module's current rendered value and config source.
     Explain,
-    /// Remove cship binary and settings.json entry.
+    /// Remove the cship binary, caches and status line entries (Claude Code, Codex, Antigravity CLI).
     Uninstall,
     /// Print the JSON schema for the `[cship]` config section (editor autocomplete).
     ConfigSchema,

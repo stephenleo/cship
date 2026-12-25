@@ -16,6 +16,8 @@ cship codex-setup
 
 It adds the three settings shown below to `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`), touching only keys that are not set yet: an existing `status_line_provider` is kept, comments and formatting are preserved, and the file is backed up as `config.toml.cship-backup-<timestamp>` before any change. Restart Codex afterwards. Pass `--codex-home <dir>` to target another Codex home.
 
+`cship uninstall` undoes this: it removes `[mcp_servers.cship]` when it runs cship and `tui.status_line_provider` when it points at the `cship` server, backs up the file the same way, and leaves the `features` flag and everything else as is.
+
 ### Manual setup
 
 1. Install cship as usual and make sure `cship` is on your `PATH`.

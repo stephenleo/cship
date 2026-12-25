@@ -2553,3 +2553,109 @@ fn test_antigravity_explain_names_host_instead_of_probing_credentials() {
         "{stdout}"
     );
 }
+
+/// `cship uninstall` against a temp home that holds all three agent configs.
+/// Every variable that locates a home dir or an install dir points into the
+/// temp dir, so the test never reads or changes the real home and never
+/// removes a real binary: `CLAUDE_HOME` (checked first by `home_dir()`),
+/// `HOME`, `USERPROFILE`, `CODEX_HOME`, and `LOCALAPPDATA` (the Windows
+/// installer's binary dir).
+#[test]
+fn test_uninstall_cleans_all_agent_configs() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let write = |rel: &str, text: &str| {
+        let path = home.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let bin_name = if cfg!(windows) { "cship.exe" } else { "cship" };
+    let fake_bin = write(&format!(".local/bin/{bin_name}"), "fake binary");
+    let claude = write(
+        ".claude/settings.json",
+        r#"{"model":"opus","statusLine":{"type":"command","command":"cship"}}"#,
+    );
+    let agy_original =
+        r#"{"statusLine":{"type":"command","command":"starship statusline"},"ui":{}}"#;
+    let agy = write(".gemini/antigravity-cli/settings.json", agy_original);
+    let codex_home = home.join("codex-home");
+    let codex_original = "\
+# my codex config
+model = \"gpt-5.5\"
+
+[features]
+tui_extensions_statusline = true
+
+[tui]
+animations = false # keep me
+status_line_provider = { server = \"cship\", tool = \"statusline\" }
+
+[mcp_servers.cship]
+command = \"cship\"
+args = [\"codex-mcp\"]
+";
+    let codex = write("codex-home/config.toml", codex_original);
+    let cache = home.join(".claude/projects/abc123/cship");
+    std::fs::create_dir_all(&cache).unwrap();
+
+    let out = cship()
+        .arg("uninstall")
+        .env("CLAUDE_HOME", home)
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("CODEX_HOME", &codex_home)
+        .env("LOCALAPPDATA", home.join("localappdata"))
+        .assert()
+        .success()
+        .get_output()
+        .stdout
+        .clone();
+    let stdout = String::from_utf8(out).unwrap();
+
+    assert!(!fake_bin.exists(), "binary in the temp home removed");
+    assert!(!cache.exists(), "cache dir removed");
+
+    let claude_after: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&claude).unwrap()).unwrap();
+    assert_eq!(claude_after, serde_json::json!({"model": "opus"}));
+
+    assert_eq!(
+        std::fs::read_to_string(&agy).unwrap(),
+        agy_original,
+        "a statusLine that is not cship is kept"
+    );
+    assert!(stdout.contains("Kept \"statusLine\""), "{stdout}");
+
+    assert_eq!(
+        std::fs::read_to_string(&codex).unwrap(),
+        "\
+# my codex config
+model = \"gpt-5.5\"
+
+[features]
+tui_extensions_statusline = true
+
+[tui]
+animations = false # keep me
+"
+    );
+    let backups: Vec<_> = std::fs::read_dir(&codex_home)
+        .unwrap()
+        .flatten()
+        .filter(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .starts_with("config.toml.cship-backup-")
+        })
+        .collect();
+    assert_eq!(backups.len(), 1, "one backup written");
+    assert_eq!(
+        std::fs::read_to_string(backups[0].path()).unwrap(),
+        codex_original
+    );
+    assert!(
+        stdout.contains("Removed mcp_servers.cship and tui.status_line_provider"),
+        "{stdout}"
+    );
+}
