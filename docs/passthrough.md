@@ -1,6 +1,6 @@
-# Starship Passthrough
+# Prompt Passthrough
 
-CShip lets you embed any [Starship](https://starship.rs) module directly in your statusline layout, right next to native CShip modules.
+CShip lets you embed any [Starship](https://starship.rs) module directly in your statusline layout, right next to native CShip modules. If you use [Oh My Posh](https://ohmyposh.dev) instead, [`$omp_prompt`](#omp-prompt) renders your whole Oh My Posh prompt as one row.
 
 ## How It Works
 
@@ -189,7 +189,7 @@ A relative `config` path is read from the directory cship runs in and passed to 
 - cship runs `oh-my-posh print primary --shell=generic --pwd=<cwd> --config=<config>` with the working directory set to `workspace.current_dir` (fallback: `cwd`), so path and git segments describe the Claude Code session's directory
 - `--shell=generic` makes Oh My Posh print plain ANSI. The zsh and bash modes wrap every escape in `%{ %}` or `\[ \]`, which would show up as literal text in a statusline
 - No terminal width is passed, `$COLUMNS` and `$LINES` are removed from its environment, and stdin is empty, so Oh My Posh cannot measure a terminal. Right-aligned blocks are placed right after the left ones instead of being padded to the terminal width. Use [`$fill`](/configuration#fill-right-alignment) to push other cship content to the right
-- All `CSHIP_*` environment variables are injected, so templates can read them, e.g. `{{ .Env.CSHIP_MODEL }}`
+- All `CSHIP_*` environment variables are injected, so templates can read them, e.g. <code v-pre>{{ .Env.CSHIP_MODEL }}</code>
 - Output is cached for **5 seconds per session**, like Starship passthrough
 - If the configured `config` file does not exist, the token renders nothing and logs a warning. If `oh-my-posh` is not found, it renders nothing silently. A non-zero exit renders nothing and logs a warning
 

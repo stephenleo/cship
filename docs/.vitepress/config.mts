@@ -71,7 +71,7 @@ export default defineConfig({
       {
         text: 'Advanced',
         items: [
-          { text: 'Starship Passthrough', link: '/passthrough' },
+          { text: 'Prompt Passthrough', link: '/passthrough' },
           { text: 'Codex CLI', link: '/codex' },
           { text: 'Antigravity CLI', link: '/antigravity' },
         ],
