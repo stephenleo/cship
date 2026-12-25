@@ -252,12 +252,13 @@ fn map_context_window(
     let total = total.unwrap_or_default();
 
     let size = to_u64(context.context_window_size);
-    let used_percentage = context.used_percentage.or_else(|| {
-        match (context.used_tokens, context.context_window_size) {
-            (Some(used), Some(size)) if size > 0.0 => Some(used / size * 100.0),
-            _ => None,
-        }
-    });
+    let used_percentage =
+        context
+            .used_percentage
+            .or(match (context.used_tokens, context.context_window_size) {
+                (Some(used), Some(size)) if size > 0.0 => Some(used / size * 100.0),
+                _ => None,
+            });
 
     Some(ContextWindow {
         total_input_tokens: to_u64(total.total_input_tokens),
