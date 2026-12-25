@@ -21,7 +21,8 @@ use std::path::Path;
 use toml_edit::{DocumentMut, Item, Table, Value};
 
 use crate::codex::setup::{
-    SERVER_NAME, command_line_runs_cship, default_codex_home, is_cship_program, write_config,
+    SERVER_NAME, command_line_runs_cship, default_codex_home, is_cship_program, replace_file,
+    write_config,
 };
 
 pub fn run() {
@@ -140,9 +141,17 @@ fn remove_cship_statusline(path: &Path) {
             return;
         }
     };
-    match std::fs::write(path, updated + "\n") {
-        Ok(()) => println!("Removed \"statusLine\" from {}", path.display()),
-        Err(e) => println!("Could not write {}: {e}", path.display()),
+    match replace_file(
+        path,
+        Some(&raw),
+        &(updated + "\n"),
+        crate::clock::now_epoch(),
+    ) {
+        Ok(backup) => {
+            let backup = backup.map_or_else(String::new, |b| format!(" (backup: {})", b.display()));
+            println!("Removed \"statusLine\" from {}{backup}", path.display());
+        }
+        Err(e) => println!("Could not update {}: {e}", path.display()),
     }
 }
 
@@ -171,8 +180,8 @@ fn remove_codex_config(codex_home: &Path, now: u64) {
         }
     };
     let (removed, kept) = remove_codex_entries(&mut doc);
-    for note in &kept {
-        println!("Kept {note} in {}.", path.display());
+    for (key, reason) in &kept {
+        println!("Kept {key} in {}: {reason}.", path.display());
     }
     if removed.is_empty() {
         if kept.is_empty() {
@@ -195,7 +204,7 @@ fn remove_codex_config(codex_home: &Path, now: u64) {
 
 /// Remove cship's Codex entries from `doc`. Returns the keys removed and, for
 /// entries left in place because they are not cship's, a note saying why.
-fn remove_codex_entries(doc: &mut DocumentMut) -> (Vec<String>, Vec<String>) {
+fn remove_codex_entries(doc: &mut DocumentMut) -> (Vec<String>, Vec<(String, String)>) {
     let mut removed = Vec::new();
     let mut kept = Vec::new();
     let root = doc.as_table_mut();
@@ -215,15 +224,22 @@ fn remove_codex_entries(doc: &mut DocumentMut) -> (Vec<String>, Vec<String>) {
                 servers.remove(SERVER_NAME);
                 removed.push(format!("mcp_servers.{SERVER_NAME}"));
             }
-            _ => kept.push(format!(
-                "mcp_servers.{SERVER_NAME}: it runs {}, not cship",
-                command.map_or_else(|| "no command".to_string(), |c| format!("{c:?}"))
+            _ => kept.push((
+                format!("mcp_servers.{SERVER_NAME}"),
+                format!(
+                    "it runs {}, not cship",
+                    command.map_or_else(|| "no command".to_string(), |c| format!("{c:?}"))
+                ),
             )),
         }
         remove_if_emptied(root, "mcp_servers");
     }
 
     // [tui] status_line_provider = { server = "cship", tool = "statusline" }
+    // It is removed only when no other program is left serving as `cship`:
+    // when the user's own MCP server is named `cship`, the provider that
+    // selects it is theirs too.
+    let own_cship_server = kept.iter().any(|(key, _)| key.starts_with("mcp_servers."));
     if let Some(tui) = root.get_mut("tui").and_then(Item::as_table_like_mut)
         && let Some(provider) = tui.get("status_line_provider")
     {
@@ -231,13 +247,21 @@ fn remove_codex_entries(doc: &mut DocumentMut) -> (Vec<String>, Vec<String>) {
             .as_table_like()
             .and_then(|t| t.get("server"))
             .and_then(Item::as_str);
-        if server == Some(SERVER_NAME) {
+        if server == Some(SERVER_NAME) && !own_cship_server {
             tui.remove("status_line_provider");
             removed.push("tui.status_line_provider".to_string());
+        } else if server == Some(SERVER_NAME) {
+            kept.push((
+                "tui.status_line_provider".to_string(),
+                format!("it selects the kept mcp_servers.{SERVER_NAME}"),
+            ));
         } else {
-            kept.push(format!(
-                "tui.status_line_provider: it selects {}, not cship",
-                server.map_or_else(|| "no server".to_string(), |s| format!("server {s:?}"))
+            kept.push((
+                "tui.status_line_provider".to_string(),
+                format!(
+                    "it selects {}, not cship",
+                    server.map_or_else(|| "no server".to_string(), |s| format!("server {s:?}"))
+                ),
             ));
         }
         remove_if_emptied(root, "tui");
@@ -484,6 +508,37 @@ mod tests {
     }
 
     #[test]
+    fn test_statusline_removal_writes_a_backup() {
+        with_tempdir(|home| {
+            let original =
+                r#"{"statusLine":{"type":"command","command":"cship"},"otherKey":"value"}"#;
+            let agy = home.join(".gemini/antigravity-cli/settings.json");
+            write_file(&agy, original);
+            remove_statusline_from_antigravity(home);
+            let dir = agy.parent().unwrap();
+            let backups: Vec<_> = std::fs::read_dir(dir)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .filter(|e| {
+                    e.file_name()
+                        .to_string_lossy()
+                        .starts_with("settings.json.cship-backup-")
+                })
+                .collect();
+            assert_eq!(backups.len(), 1);
+            assert_eq!(
+                std::fs::read_to_string(backups[0].path()).unwrap(),
+                original
+            );
+            assert!(
+                !std::fs::read_to_string(&agy)
+                    .unwrap()
+                    .contains("statusLine")
+            );
+        });
+    }
+
+    #[test]
     fn test_non_cship_statusline_is_kept() {
         with_tempdir(|home| {
             let original = r#"{"statusLine":{"type":"command","command":"starship statusline"},"otherKey":"value"}"#;
@@ -623,13 +678,11 @@ command = \"other\"
     }
 
     #[test]
-    fn test_codex_non_cship_mcp_server_kept_while_cship_provider_removed() {
+    fn test_codex_provider_kept_for_users_own_cship_server() {
         let original = "[tui]\nstatus_line_provider = { server = \"cship\", tool = \"statusline\" }\n\n[mcp_servers.cship]\ncommand = \"node\"\nargs = [\"my-server.js\"]\n";
-        let (out, _dir) = codex_on(original);
-        assert_eq!(
-            out,
-            "\n[mcp_servers.cship]\ncommand = \"node\"\nargs = [\"my-server.js\"]\n"
-        );
+        let (out, dir) = codex_on(original);
+        assert_eq!(out, original, "file untouched");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
     }
 
     #[test]
