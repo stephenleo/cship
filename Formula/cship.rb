@@ -13,23 +13,23 @@ class Cship < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/stephenleo/cship/releases/download/v2.2.0/cship-aarch64-apple-darwin"
-      sha256 "895c7f1f739f503805e781f58fe8156c4af45dab4dc634284419225c9dcc0161"
+      url "https://github.com/stephenleo/cship/releases/download/v3.0.0/cship-aarch64-apple-darwin"
+      sha256 "7efebec103627f74fb40d561d1bb7bda8d40d2b2ead879bd1f01ebd1f23df9ce"
     end
     on_intel do
-      url "https://github.com/stephenleo/cship/releases/download/v2.2.0/cship-x86_64-apple-darwin"
-      sha256 "f39c6d8d80567715746cfddcee69ebfbbdca70506c2b8e911e1855ac6e2efe64"
+      url "https://github.com/stephenleo/cship/releases/download/v3.0.0/cship-x86_64-apple-darwin"
+      sha256 "45af45af2164b4ec1333b312058de85c825d4811a09fa696b9d22efb1f984e63"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/stephenleo/cship/releases/download/v2.2.0/cship-aarch64-unknown-linux-musl"
-      sha256 "58879459085d0c72180b98fb440a938a67567db5c931fe31100360608d647c9f"
+      url "https://github.com/stephenleo/cship/releases/download/v3.0.0/cship-aarch64-unknown-linux-musl"
+      sha256 "7b06d77f3ce16d9d669d0135d897e450a8d6bcb88e24a0613ba61d92b3729ec2"
     end
     on_intel do
-      url "https://github.com/stephenleo/cship/releases/download/v2.2.0/cship-x86_64-unknown-linux-musl"
-      sha256 "b188b01fe9a496feb55f2dd7a2115621749998f7a2cf0cdce7594f49f32ff8a7"
+      url "https://github.com/stephenleo/cship/releases/download/v3.0.0/cship-x86_64-unknown-linux-musl"
+      sha256 "e9240e3d787cc50bfb4db5b83e088b19882c9d56471f24e81fbc812b12eaa0f6"
     end
   end
 
