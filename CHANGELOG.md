@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-12-27
+
 ### Added
 - Added Oh My Posh prompt passthrough. The new `$omp_prompt` token renders your [Oh My Posh](https://ohmyposh.dev) prompt inside a cship line, the way `$starship_prompt` does for Starship. cship runs `oh-my-posh print primary --shell=generic` in the session's directory with the `CSHIP_*` variables set, and caches the result for 5 seconds per session. The output is flattened to one row: the console title and other OSC sequences (except hyperlinks) are removed, and the last line of a multi-line prompt, which holds the prompt symbol, is dropped. `[cship.omp_prompt]` takes `disabled`, `config` (the theme passed as `--config`; falls back to `$POSH_THEME`) and `keep_input_line`. Without `oh-my-posh` on `PATH` the token renders nothing, and in the browser playground it always renders nothing ([#183](https://github.com/stephenleo/cship/issues/183))
 - Added a [playground](https://cship.dev/playground) to cship.dev that renders a config in the browser with cship compiled to WebAssembly. Pick a preset or edit the TOML, choose a sample session, and see the statusline with its colors. **Copy link** stores the config and the chosen session in the URL fragment, so a link opens the same setup without a server. Usage limits come only from the session JSON, and Starship passthrough and other modules that run a subprocess or read local files render nothing in the browser. The native binary is unchanged; the new `wasm/` crate and `cship::playground::render` share its render path, and CI now builds the wasm target on every pull request ([#252](https://github.com/stephenleo/cship/issues/252))
