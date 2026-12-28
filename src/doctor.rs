@@ -149,7 +149,7 @@ const STATUS_LINE_FIX: &str =
     r#"set "statusLine": {"type": "command", "command": "cship"} in this file"#;
 
 fn check_hosts(home: &Path) -> Vec<Check> {
-    let claude = crate::uninstall::claude_settings_path(home);
+    let claude = crate::platform::claude_config_dir_in(home).join("settings.json");
     let agy = crate::uninstall::antigravity_settings_path(home);
     let codex = crate::uninstall::codex_home(home).join("config.toml");
 
@@ -195,7 +195,7 @@ fn check_hosts(home: &Path) -> Vec<Check> {
     if !wired_any {
         checks.push(Check::fail(
             "no host runs cship as its status line",
-            "run the installer, `cship codex-setup` for Codex CLI, or set statusLine by hand (https://cship.dev)",
+            "run the installer, `cship codex-setup` for Codex CLI, or set statusLine by hand (https://cship.dev). Doctor reads user settings only, so a statusLine in a project's .claude/settings.json is not seen",
         ));
     }
     checks
@@ -430,8 +430,19 @@ fn binary_version(binary: &Path) -> Option<String> {
             }
         }
     }
-    let mut out = String::new();
-    child.stdout.take()?.read_to_string(&mut out).ok()?;
+    // Read on a helper thread: a wrapper that leaves a background process
+    // holding the pipe open would otherwise block the read past the timeout.
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut out = String::new();
+        let _ = tx.send(stdout.read_to_string(&mut out).map(|_| out));
+    });
+    let remaining = VERSION_TIMEOUT.saturating_sub(start.elapsed());
+    let out = match rx.recv_timeout(remaining) {
+        Ok(Ok(out)) => out,
+        _ => return None,
+    };
     out.trim()
         .strip_prefix("cship ")
         .map(|v| v.trim().to_string())
@@ -880,6 +891,38 @@ mod tests {
             .iter()
             .map(|k| (k.path.as_str(), k.suggestion.as_deref()))
             .collect()
+    }
+
+    #[test]
+    fn test_schema_aliases_match_config_aliases() {
+        let ours: Vec<(&str, &str)> = SCHEMA_ALIASES
+            .iter()
+            .map(|(_, alias, field)| (*alias, *field))
+            .collect();
+        assert_eq!(
+            ours,
+            crate::docs_examples::SERDE_ALIASES,
+            "update SCHEMA_ALIASES to match src/config.rs"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_binary_version_times_out_when_a_child_keeps_stdout_open() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("cship");
+        std::fs::write(&script, "#!/bin/sh\n(sleep 30 &)\necho \"cship 2.0.0\"\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+        let start = std::time::Instant::now();
+        let _ = binary_version(&script);
+
+        assert!(
+            start.elapsed() < VERSION_TIMEOUT + std::time::Duration::from_secs(2),
+            "took {:?}",
+            start.elapsed()
+        );
     }
 
     #[test]
