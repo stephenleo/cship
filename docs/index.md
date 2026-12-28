@@ -232,6 +232,12 @@ To start from one of the built-in configs instead, run `cship preset --list` (cs
 
 ## Debugging
 
+Run `cship doctor` first when the statusline is blank or ignores a setting. It checks that Claude Code, Codex CLI and Antigravity CLI run cship as their status line, that the command each one runs resolves to this CShip binary, which config file is used and whether it parses, and every config key cship does not know, with the closest known key as a suggestion (`cship.context_bar.widht`, did you mean `width`?). When the layout uses `$cship.usage_limits` or `$cship.account`, it also checks that an OAuth token can be found, without printing it. Each line is `ok`, `warn` or `fail` with a one-line fix, and the command exits with 1 when a check fails. It never writes any file.
+
+```sh
+cship doctor
+```
+
 Run `cship explain` to inspect what CShip sees from Claude Code's context JSON:
 
 ```sh

@@ -31,6 +31,8 @@ mod doc_blocks;
 #[cfg(test)]
 mod docs_examples;
 #[cfg(not(target_arch = "wasm32"))]
+pub mod doctor;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod explain;
 pub mod format;
 pub mod modules;

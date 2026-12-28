@@ -133,18 +133,20 @@ pub(crate) fn is_cship_program(program: &str) -> bool {
 /// its first word (or a leading quoted path) passes [`is_cship_program`].
 /// Arguments after it, such as `--config <file>`, are ignored.
 pub(crate) fn command_line_runs_cship(command: &str) -> bool {
+    command_line_program(command).is_some_and(is_cship_program)
+}
+
+/// The program a shell command line runs: its first word, or a leading quoted
+/// path without the quotes. `None` when an opening quote is never closed.
+pub(crate) fn command_line_program(command: &str) -> Option<&str> {
     let command = command.trim_start();
-    let program = match command.chars().next() {
+    match command.chars().next() {
         Some(quote @ ('"' | '\'')) => {
             let rest = &command[1..];
-            match rest.find(quote) {
-                Some(end) => &rest[..end],
-                None => return false,
-            }
+            rest.find(quote).map(|end| &rest[..end])
         }
-        _ => command.split_whitespace().next().unwrap_or(""),
-    };
-    is_cship_program(program)
+        _ => Some(command.split_whitespace().next().unwrap_or("")),
+    }
 }
 
 /// Write `doc` to `<codex_home>/config.toml` with [`replace_file`], backing up

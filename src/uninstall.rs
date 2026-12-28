@@ -16,7 +16,7 @@
 //!
 //! Intentionally leaves `[cship.*]` sections in `starship.toml` intact (FR44).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use toml_edit::{DocumentMut, Item, Table, Value};
 
@@ -36,8 +36,7 @@ pub fn run() {
     remove_binary(&home);
     remove_statusline_from_settings(&home);
     remove_statusline_from_antigravity(&home);
-    let codex_home = default_codex_home().unwrap_or_else(|| home.join(".codex"));
-    remove_codex_config(&codex_home, crate::clock::now_epoch());
+    remove_codex_config(&codex_home(&home), crate::clock::now_epoch());
     remove_cache_directories(&home);
 }
 
@@ -78,20 +77,30 @@ fn remove_binary(home: &Path) {
     }
 }
 
-/// Claude Code's `~/.claude/settings.json`.
-fn remove_statusline_from_settings(home: &Path) {
-    remove_cship_statusline(&home.join(".claude").join("settings.json"));
+/// Claude Code's `~/.claude/settings.json`, which holds its `statusLine`.
+pub(crate) fn claude_settings_path(home: &Path) -> PathBuf {
+    home.join(".claude").join("settings.json")
 }
 
 /// Antigravity CLI's `~/.gemini/antigravity-cli/settings.json`, which takes the
 /// same `statusLine` entry as Claude Code.
+pub(crate) fn antigravity_settings_path(home: &Path) -> PathBuf {
+    home.join(".gemini")
+        .join("antigravity-cli")
+        .join("settings.json")
+}
+
+/// Codex's home directory: `$CODEX_HOME`, else `<home>/.codex`.
+pub(crate) fn codex_home(home: &Path) -> PathBuf {
+    default_codex_home().unwrap_or_else(|| home.join(".codex"))
+}
+
+fn remove_statusline_from_settings(home: &Path) {
+    remove_cship_statusline(&claude_settings_path(home));
+}
+
 fn remove_statusline_from_antigravity(home: &Path) {
-    remove_cship_statusline(
-        &home
-            .join(".gemini")
-            .join("antigravity-cli")
-            .join("settings.json"),
-    );
+    remove_cship_statusline(&antigravity_settings_path(home));
 }
 
 /// Remove `statusLine` from the JSON settings file at `path` when its

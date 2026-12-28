@@ -2659,3 +2659,338 @@ animations = false # keep me
         "{stdout}"
     );
 }
+
+// ── #268: `cship doctor` ───────────────────────────────────────────────────
+
+/// A temp home for `cship doctor`, with a valid `~/.config/cship.toml`.
+fn doctor_home() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    write_in(
+        dir.path(),
+        ".config/cship.toml",
+        "[cship]\nlines = [\"$cship.model\"]\n",
+    );
+    std::fs::create_dir_all(dir.path().join("empty-bin")).unwrap();
+    dir
+}
+
+fn write_in(home: &std::path::Path, rel: &str, text: &str) {
+    let path = home.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+/// Claude Code settings whose `statusLine` runs `command`.
+fn claude_status_line(home: &std::path::Path, command: &str) {
+    let settings = serde_json::json!({
+        "statusLine": {"type": "command", "command": command}
+    });
+    write_in(home, ".claude/settings.json", &settings.to_string());
+}
+
+/// The cship binary under test, quoted as a shell command line.
+fn this_cship_command() -> String {
+    format!("\"{}\"", env!("CARGO_BIN_EXE_cship"))
+}
+
+/// Every file under `dir`, with its contents, to show doctor changed nothing.
+fn snapshot(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(snapshot(&path));
+        } else {
+            out.push((path.clone(), std::fs::read(&path).unwrap()));
+        }
+    }
+    out.sort();
+    out
+}
+
+/// Run `cship doctor` with every home and install location in `home`, from
+/// `home` as the current directory, and `PATH` set to an empty directory so a
+/// bare `cship` never resolves to a real install. Returns stdout and the exit
+/// code.
+fn run_doctor(home: &std::path::Path) -> (String, i32) {
+    let out = cship()
+        .arg("doctor")
+        .current_dir(home)
+        .env("CLAUDE_HOME", home)
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("CODEX_HOME", home.join("codex-home"))
+        .env("PATH", home.join("empty-bin"))
+        .output()
+        .unwrap();
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        out.status.code().unwrap(),
+    )
+}
+
+#[test]
+fn test_doctor_claude_code_wired_to_this_binary_passes() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    let before = snapshot(home.path());
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 0, "{stdout}");
+    assert!(stdout.contains("ok    Claude Code: runs cship"), "{stdout}");
+    assert!(
+        stdout.contains(&format!(
+            ", this binary (cship {})",
+            env!("CARGO_PKG_VERSION")
+        )),
+        "{stdout}"
+    );
+    assert!(stdout.contains("ok    Codex CLI: "), "{stdout}");
+    assert!(stdout.contains("ok    Antigravity CLI: "), "{stdout}");
+    assert_eq!(stdout.matches("not found, skipped").count(), 2, "{stdout}");
+    assert!(stdout.contains("ok    no unknown keys"), "{stdout}");
+    assert!(
+        stdout.contains("ok    layout: `lines` has 1 row"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("0 failed, 0 warnings."), "{stdout}");
+    assert_eq!(snapshot(home.path()), before, "doctor writes no file");
+}
+
+#[test]
+fn test_doctor_status_line_running_another_command_fails() {
+    let home = doctor_home();
+    claude_status_line(home.path(), "starship statusline");
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 1, "{stdout}");
+    assert!(
+        stdout.contains("warn  Claude Code: status line runs \"starship statusline\", not cship"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains(r#"fix: set "statusLine": {"type": "command", "command": "cship"}"#),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("fail  no host runs cship as its status line"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn test_doctor_status_line_not_set_fails() {
+    let home = doctor_home();
+    write_in(home.path(), ".claude/settings.json", r#"{"model":"opus"}"#);
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 1, "{stdout}");
+    assert!(
+        stdout.contains("warn  Claude Code: no cship status line set in"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("1 failed, 1 warning."), "{stdout}");
+}
+
+#[test]
+fn test_doctor_with_no_host_files_fails() {
+    let home = doctor_home();
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 1, "{stdout}");
+    assert_eq!(stdout.matches("not found, skipped").count(), 3, "{stdout}");
+    assert!(
+        stdout.contains("fail  no host runs cship as its status line"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn test_doctor_bare_cship_missing_from_path_fails() {
+    let home = doctor_home();
+    claude_status_line(home.path(), "cship --config ~/.config/cship.toml");
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 1, "{stdout}");
+    assert!(stdout.contains("ok    Claude Code: runs cship"), "{stdout}");
+    assert!(
+        stdout.contains("fail  Claude Code binary: \"cship\" is not on PATH"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn test_doctor_codex_and_antigravity_wired_to_cship_pass() {
+    let home = doctor_home();
+    // A TOML literal string keeps a Windows path's backslashes as they are.
+    write_in(
+        home.path(),
+        "codex-home/config.toml",
+        &format!(
+            "[tui]\nstatus_line_provider = {{ server = \"cship\", tool = \"statusline\" }}\n\n[mcp_servers.cship]\ncommand = '{}'\nargs = [\"codex-mcp\"]\n",
+            env!("CARGO_BIN_EXE_cship")
+        ),
+    );
+    let agy = serde_json::json!({
+        "statusLine": {"type": "command", "command": this_cship_command()}
+    });
+    write_in(
+        home.path(),
+        ".gemini/antigravity-cli/settings.json",
+        &agy.to_string(),
+    );
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 0, "{stdout}");
+    assert!(stdout.contains("ok    Codex CLI: runs cship"), "{stdout}");
+    assert!(
+        stdout.contains("ok    Antigravity CLI: runs cship"),
+        "{stdout}"
+    );
+    assert_eq!(
+        stdout.matches(", this binary (cship ").count(),
+        2,
+        "{stdout}"
+    );
+    assert!(stdout.contains("ok    Claude Code: "), "{stdout}");
+}
+
+#[test]
+fn test_doctor_codex_provider_for_another_server_warns() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    write_in(
+        home.path(),
+        "codex-home/config.toml",
+        "[tui]\nstatus_line_provider = { server = \"other\", tool = \"line\" }\n",
+    );
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 0, "{stdout}");
+    assert!(
+        stdout.contains("warn  Codex CLI: status line runs MCP server \"other\", not cship"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("fix: run `cship codex-setup`"), "{stdout}");
+}
+
+#[test]
+fn test_doctor_misspelled_config_key_suggests_the_closest_key() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    write_in(
+        home.path(),
+        ".config/cship.toml",
+        "[cship]\nlines = [\"$cship.context_bar\"]\n\n[cship.context_bar]\nwidht = 20\n",
+    );
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 0, "an unknown key warns: {stdout}");
+    assert!(
+        stdout.contains("warn  unknown key cship.context_bar.widht, which cship ignores"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("fix: did you mean `width`?"), "{stdout}");
+    assert!(stdout.contains("cship.toml (cship.toml)"), "{stdout}");
+}
+
+#[test]
+fn test_doctor_config_without_layout_fails() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    write_in(
+        home.path(),
+        ".config/cship.toml",
+        "[cship.model]\nstyle = \"bold\"\n",
+    );
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 1, "{stdout}");
+    assert!(
+        stdout.contains("fail  no `lines` or `format` set under [cship]"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn test_doctor_invalid_config_toml_fails() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    write_in(home.path(), ".config/cship.toml", "[cship\nlines = 1\n");
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 1, "{stdout}");
+    assert!(stdout.contains("fail  not valid TOML: "), "{stdout}");
+}
+
+#[test]
+fn test_doctor_usage_limits_stdin_only_needs_no_token() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    write_in(
+        home.path(),
+        ".config/cship.toml",
+        "[cship]\nlines = [\"$cship.usage_limits\"]\n\n[cship.usage_limits]\nstdin_only = true\n",
+    );
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 0, "{stdout}");
+    assert!(
+        stdout.contains("ok    skipped: usage_limits has stdin_only = true"),
+        "{stdout}"
+    );
+}
+
+/// On Linux and Windows the token is read from `.credentials.json` in
+/// `CLAUDE_CONFIG_DIR`, so the check runs against a file in the temp home. On
+/// macOS it would read the real Keychain, so this test does not run there.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn test_doctor_finds_usage_limits_token_without_printing_it() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    write_in(
+        home.path(),
+        ".config/cship.toml",
+        "[cship]\nlines = [\"$cship.usage_limits\"]\n",
+    );
+    let token = "sk-ant-oat01-doctor-test-secret";
+    write_in(
+        home.path(),
+        "claude-config/.credentials.json",
+        &serde_json::json!({"claudeAiOauth": {"accessToken": token}}).to_string(),
+    );
+
+    let out = cship()
+        .arg("doctor")
+        .current_dir(home.path())
+        .env("CLAUDE_HOME", home.path())
+        .env("HOME", home.path())
+        .env("USERPROFILE", home.path())
+        .env("CLAUDE_CONFIG_DIR", home.path().join("claude-config"))
+        .env("CODEX_HOME", home.path().join("codex-home"))
+        .env("PATH", home.path().join("empty-bin"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+
+    assert_eq!(out.status.code(), Some(0), "{stdout}");
+    assert!(
+        stdout.contains("ok    OAuth token found (needed by $cship.usage_limits)"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("doctor-test-secret"), "{stdout}");
+    assert!(!stderr.contains("doctor-test-secret"), "{stderr}");
+}

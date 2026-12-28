@@ -20,6 +20,10 @@ struct Cli {
 enum Commands {
     /// Show each native module's current rendered value and config source.
     Explain,
+    /// Check host wiring, the binary, the config and credentials, and say what to fix.
+    ///
+    /// Exits 1 when a check fails. Never writes any file.
+    Doctor,
     /// Remove the cship binary, caches and status line entries (Claude Code, Codex, Antigravity CLI).
     Uninstall,
     /// Print the JSON schema for the `[cship]` config section (editor autocomplete).
@@ -89,6 +93,12 @@ fn main() {
             let output = cship::explain::run(cli.config.as_deref());
             if !output.is_empty() {
                 println!("{output}");
+            }
+        }
+        Some(Commands::Doctor) => {
+            let code = cship::doctor::run(cli.config.as_deref());
+            if code != 0 {
+                std::process::exit(code);
             }
         }
         Some(Commands::Uninstall) => {

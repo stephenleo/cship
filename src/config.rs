@@ -709,9 +709,16 @@ pub fn schema_json() -> String {
 fn load_from_path(path: &std::path::Path) -> anyhow::Result<CshipConfig> {
     let content = std::fs::read_to_string(path)
         .map_err(|e| anyhow::anyhow!("cannot read config file {}: {e}", path.display()))?;
-    let wrapper: StarshipToml = toml::from_str(&content)
+    let config = parse_starship_toml(&content)
         .map_err(|e| anyhow::anyhow!("malformed TOML in {}: {e}", path.display()))?;
     tracing::debug!("loaded config from {}", path.display());
+    Ok(config)
+}
+
+/// Parse the text of a `starship.toml`: the `[cship]` section, or the default
+/// config when the file has none. Other top-level sections are ignored.
+pub fn parse_starship_toml(content: &str) -> Result<CshipConfig, toml::de::Error> {
+    let wrapper: StarshipToml = toml::from_str(content)?;
     Ok(wrapper.cship.unwrap_or_default())
 }
 

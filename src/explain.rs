@@ -2,6 +2,9 @@
 
 const SAMPLE_CONTEXT: &str = include_str!("sample_context.json");
 const SAMPLE_CONTEXT_PATH: &str = ".config/cship/sample-context.json";
+/// Hint for data Claude Code sends on every render: when it is missing, the
+/// usual cause is that cship is not wired as the status line.
+const WIRING_HINT: &str = "Ensure Claude Code is running, then run `cship doctor` to check that cship is wired as its statusLine.";
 
 /// Run the explain subcommand and return the formatted output as a String.
 /// `main.rs` is the sole stdout writer — this function only builds the string.
@@ -275,11 +278,11 @@ fn error_hint_for(
     match segment {
         "model" => (
             "model data absent from Claude Code context".into(),
-            "Ensure Claude Code is running and cship is wired via \"statusLine\": {\"type\": \"command\", \"command\": \"cship\"} in ~/.claude/settings.json.".into(),
+            WIRING_HINT.into(),
         ),
         "cost" => (
             "cost data absent from Claude Code context".into(),
-            "Ensure Claude Code is running and cship is wired via \"statusLine\": {\"type\": \"command\", \"command\": \"cship\"} in ~/.claude/settings.json.".into(),
+            WIRING_HINT.into(),
         ),
         "context_bar" | "context_window" => (
             "context_window data absent from Claude Code context (may be absent early in a session)".into(),
@@ -312,11 +315,11 @@ fn error_hint_for(
         ),
         "cwd" | "session_id" | "transcript_path" | "version" | "output_style" => (
             "session field absent from Claude Code context".into(),
-            "Ensure Claude Code is running and cship is wired via \"statusLine\": {\"type\": \"command\", \"command\": \"cship\"} in ~/.claude/settings.json.".into(),
+            WIRING_HINT.into(),
         ),
         "workspace" => (
             "workspace data absent from Claude Code context".into(),
-            "Ensure Claude Code is running and cship is wired via \"statusLine\": {\"type\": \"command\", \"command\": \"cship\"} in ~/.claude/settings.json.".into(),
+            WIRING_HINT.into(),
         ),
         "usage_limits"
             if crate::modules::usage_limits::stdin_only(cfg.usage_limits.as_ref()) =>
