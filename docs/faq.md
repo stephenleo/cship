@@ -42,7 +42,15 @@ cship runs `oh-my-posh print primary` in the session's directory and flattens th
 
 ## How do I debug my config?
 
-Run `cship explain`:
+Run `cship doctor` first:
+
+```sh
+cship doctor
+```
+
+It checks that each host (Claude Code, Codex CLI, Antigravity CLI) runs cship as its status line and that the command resolves to the cship binary, which config file is loaded and whether it parses, and any key cship does not know, such as a misspelled `widht` under `[cship.context_bar]`, with the closest known key as a suggestion. cship ignores unknown keys when it renders, so a typo otherwise leaves the default in place without a message. Every line is `ok`, `warn` or `fail` with a one-line fix, and the exit code is 1 when a check fails.
+
+Then run `cship explain` to see what each module renders:
 
 ```sh
 cship explain
@@ -252,6 +260,7 @@ Set `end_hour = 24` to mean "through end of day". Weekends always return nothing
   ```json
   { "statusLine": { "type": "command", "command": "cship" } }
   ```
+  `cship doctor` checks this for you.
 - Run `cship explain` to confirm cship is receiving a valid JSON context.
 
 **Usage limits** data is fetched from the Anthropic API and shared between sessions:

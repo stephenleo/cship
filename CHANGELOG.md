@@ -6,6 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+- Added `cship doctor`, which checks whether cship is set up correctly and says what to fix. It reports whether Claude Code (`~/.claude/settings.json`), Codex CLI (`$CODEX_HOME/config.toml`) and Antigravity CLI (`~/.gemini/antigravity-cli/settings.json`) run cship, run another command, have no status line set, or have no settings file, using the same test as `cship uninstall`. For each host that runs cship it checks that the command resolves to an executable and whether that is the running binary, comparing `--version` when it is another copy. It shows which config file is used (the same discovery as `cship explain`, from the current directory), whether it parses, whether it sets `lines` or `format`, and every key the config schema does not know, with the closest known key as a suggestion, for example `cship.context_bar.widht`, did you mean `width`? The config structs still accept unknown keys. When the layout uses `$cship.usage_limits` or `$cship.account`, it checks that an OAuth token can be found, without printing it. Each line is `ok`, `warn` or `fail` with a one-line fix, the exit code is 1 when a check fails, and no file is written. The `cship explain` hints for missing session data now point to `cship doctor` ([#268](https://github.com/stephenleo/cship/issues/268))
+
 ## [3.0.0] - 2026-12-27
 
 ### Added
