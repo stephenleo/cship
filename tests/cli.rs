@@ -2713,7 +2713,17 @@ fn snapshot(dir: &std::path::Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
 /// bare `cship` never resolves to a real install. Returns stdout and the exit
 /// code.
 fn run_doctor(home: &std::path::Path) -> (String, i32) {
-    let out = cship()
+    run_doctor_with(home, None)
+}
+
+/// [`run_doctor`] with `CLAUDE_CONFIG_DIR` set to `config_dir`, or removed.
+fn run_doctor_with(home: &std::path::Path, config_dir: Option<&std::path::Path>) -> (String, i32) {
+    let mut cmd = cship();
+    match config_dir {
+        Some(dir) => cmd.env("CLAUDE_CONFIG_DIR", dir),
+        None => cmd.env_remove("CLAUDE_CONFIG_DIR"),
+    };
+    let out = cmd
         .arg("doctor")
         .current_dir(home)
         .env("CLAUDE_HOME", home)
@@ -2959,7 +2969,14 @@ fn test_doctor_usage_limits_stdin_only_needs_no_token() {
 #[test]
 fn test_doctor_finds_usage_limits_token_without_printing_it() {
     let home = doctor_home();
-    claude_status_line(home.path(), &this_cship_command());
+    let settings = serde_json::json!({
+        "statusLine": {"type": "command", "command": this_cship_command()}
+    });
+    write_in(
+        home.path(),
+        "claude-config/settings.json",
+        &settings.to_string(),
+    );
     write_in(
         home.path(),
         ".config/cship.toml",
@@ -2993,4 +3010,24 @@ fn test_doctor_finds_usage_limits_token_without_printing_it() {
     );
     assert!(!stdout.contains("doctor-test-secret"), "{stdout}");
     assert!(!stderr.contains("doctor-test-secret"), "{stderr}");
+}
+
+#[test]
+fn test_doctor_reads_claude_config_dir() {
+    let home = doctor_home();
+    let settings = serde_json::json!({
+        "statusLine": {"type": "command", "command": this_cship_command()}
+    });
+    write_in(
+        home.path(),
+        "alt-claude/settings.json",
+        &settings.to_string(),
+    );
+    let alt = home.path().join("alt-claude");
+
+    let (stdout, code) = run_doctor_with(home.path(), Some(&alt));
+
+    assert_eq!(code, 0, "{stdout}");
+    assert!(stdout.contains("ok    Claude Code: runs cship"), "{stdout}");
+    assert!(stdout.contains("alt-claude"), "{stdout}");
 }

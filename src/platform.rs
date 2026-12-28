@@ -190,6 +190,14 @@ pub(crate) fn claude_config_dir() -> Option<std::path::PathBuf> {
     resolve_config_dir(config_dir_env(), home_dir())
 }
 
+/// Claude Code's config directory for a given home: `CLAUDE_CONFIG_DIR` when
+/// set, otherwise `<home>/.claude`. `cship doctor` uses it so it reads the same
+/// directory as the rest of cship.
+pub(crate) fn claude_config_dir_in(home: &std::path::Path) -> std::path::PathBuf {
+    resolve_config_dir(config_dir_env(), Some(home.to_path_buf()))
+        .unwrap_or_else(|| home.join(".claude"))
+}
+
 fn resolve_config_dir(
     config_dir: Option<String>,
     home: Option<std::path::PathBuf>,

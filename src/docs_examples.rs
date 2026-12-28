@@ -44,7 +44,7 @@ const DOCS: &[(&str, &str)] = &[
 /// The `#[serde(alias = ...)]` keys in `src/config.rs`, with the field each
 /// one stands for. The docs say either spelling works, so examples may use
 /// both. `serde_aliases_match_config_rs` keeps this list complete.
-const SERDE_ALIASES: &[(&str, &str)] = &[
+pub(crate) const SERDE_ALIASES: &[(&str, &str)] = &[
     ("total_duration", "total_duration_ms"),
     ("total_api_duration", "total_api_duration_ms"),
 ];
