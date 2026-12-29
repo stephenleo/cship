@@ -2663,8 +2663,19 @@ animations = false # keep me
 /// Run `cship uninstall` with every home and install location in `home`, and
 /// `CLAUDE_CONFIG_DIR` set to `config_dir`. Returns stdout.
 fn run_uninstall(home: &std::path::Path, config_dir: &std::path::Path) -> String {
+    run_uninstall_in(home, config_dir, home)
+}
+
+/// [`run_uninstall`] from the working directory `cwd`, so a relative
+/// `config_dir` resolves against it.
+fn run_uninstall_in(
+    home: &std::path::Path,
+    config_dir: &std::path::Path,
+    cwd: &std::path::Path,
+) -> String {
     let out = cship()
         .arg("uninstall")
+        .current_dir(cwd)
         .env("CLAUDE_CONFIG_DIR", config_dir)
         .env("CLAUDE_HOME", home)
         .env("HOME", home)
@@ -2749,6 +2760,46 @@ fn test_uninstall_reports_claude_config_dir_once_when_it_is_the_default() {
         2, // the file and its backup
         "{stdout}"
     );
+}
+
+/// `~/.claude/settings.json` was cleaned, and only once: a second pass over
+/// the same file would report that `statusLine` is not found.
+fn assert_cleaned_once(home: &std::path::Path, stdout: &str) {
+    assert_eq!(
+        read_json(&home.join(".claude/settings.json")),
+        serde_json::json!({"model": "opus"}),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("not found in"), "{stdout}");
+    assert_eq!(
+        stdout.matches("Removed \"statusLine\"").count(),
+        1,
+        "{stdout}"
+    );
+}
+
+#[test]
+fn test_uninstall_cleans_once_when_claude_config_dir_is_relative() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    write_in(home, ".claude/settings.json", CSHIP_SETTINGS);
+
+    let stdout = run_uninstall_in(home, std::path::Path::new(".claude"), home);
+
+    assert_cleaned_once(home, &stdout);
+}
+
+#[cfg(unix)]
+#[test]
+fn test_uninstall_cleans_once_when_claude_config_dir_links_to_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    write_in(home, ".claude/settings.json", CSHIP_SETTINGS);
+    std::os::unix::fs::symlink(home.join(".claude"), home.join("claude-link")).unwrap();
+
+    let stdout = run_uninstall(home, &home.join("claude-link"));
+
+    assert_cleaned_once(home, &stdout);
 }
 
 // ── #268: `cship doctor` ───────────────────────────────────────────────────

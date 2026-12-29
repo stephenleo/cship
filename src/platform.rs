@@ -190,6 +190,13 @@ pub(crate) fn claude_config_dir() -> Option<std::path::PathBuf> {
     resolve_config_dir(config_dir_env(), home_dir())
 }
 
+/// Whether `a` and `b` name the same existing file or directory, after
+/// resolving symlinks and relative paths. A path that does not exist matches
+/// nothing.
+pub(crate) fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
 /// Claude Code's config directory for a given home: `CLAUDE_CONFIG_DIR` when
 /// set, otherwise `<home>/.claude`. `cship doctor` uses it so it reads the same
 /// directory as the rest of cship.
