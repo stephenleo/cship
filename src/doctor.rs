@@ -4,7 +4,8 @@
 //!
 //! - **Hosts.** Whether Claude Code, Codex CLI and Antigravity CLI run cship as
 //!   their status line, using the same paths and the same "runs cship" test as
-//!   `cship uninstall`.
+//!   `cship uninstall`. For Claude Code that covers every settings file it
+//!   takes `statusLine` from, not only the user's.
 //! - **Binary.** Whether the command each wired host runs resolves to an
 //!   executable, and whether that is this binary.
 //! - **Config.** Which config file is used (the same discovery as
@@ -87,11 +88,12 @@ impl Check {
 /// Run the checks, print the report and return the exit code: `0` when no
 /// check failed, `1` otherwise.
 pub fn run(config_override: Option<&Path>) -> i32 {
+    let cwd = std::env::current_dir().ok();
     let mut sections: Vec<(&str, Vec<Check>)> = Vec::new();
 
     let mut hosts = Vec::new();
     match crate::platform::home_dir() {
-        Some(home) => hosts.extend(check_hosts(&home)),
+        Some(home) => hosts.extend(check_hosts(&home, cwd.as_deref())),
         None => hosts.push(Check::fail(
             "cannot determine the home directory",
             "set HOME (or USERPROFILE on Windows), or CLAUDE_HOME to the parent of .claude",
@@ -99,7 +101,6 @@ pub fn run(config_override: Option<&Path>) -> i32 {
     }
     sections.push(("Hosts", hosts));
 
-    let cwd = std::env::current_dir().ok();
     let (config_checks, cfg) = check_config(config_override, cwd.as_deref().and_then(Path::to_str));
     sections.push(("Config", config_checks));
 
@@ -148,19 +149,17 @@ enum Wiring {
 const STATUS_LINE_FIX: &str =
     r#"set "statusLine": {"type": "command", "command": "cship"} in this file"#;
 
-fn check_hosts(home: &Path) -> Vec<Check> {
-    let claude = crate::platform::claude_config_dir_in(home).join("settings.json");
+const BROKEN_FILE_FIX: &str = "fix the file so it parses, then run `cship doctor` again";
+
+fn check_hosts(home: &Path, cwd: Option<&Path>) -> Vec<Check> {
     let agy = crate::uninstall::antigravity_settings_path(home);
     let codex = crate::uninstall::codex_home(home).join("config.toml");
 
+    let (mut checks, mut wired_any) = check_claude_code(&claude_settings_files(home, cwd));
     let hosts = [
-        ("Claude Code", read_json_status_line(&claude), claude),
         ("Codex CLI", read_codex_status_line(&codex), codex),
         ("Antigravity CLI", read_json_status_line(&agy), agy),
     ];
-
-    let mut checks = Vec::new();
-    let mut wired_any = false;
     for (name, (wiring, extra), path) in hosts {
         let shown = path.display();
         let fix = if name == "Codex CLI" {
@@ -187,7 +186,7 @@ fn check_hosts(home: &Path) -> Vec<Check> {
             }
             Wiring::Broken(e) => checks.push(Check::fail(
                 format!("{name}: cannot read {shown}: {e}"),
-                "fix the file so it parses, then run `cship doctor` again",
+                BROKEN_FILE_FIX,
             )),
         }
         checks.extend(extra);
@@ -195,10 +194,157 @@ fn check_hosts(home: &Path) -> Vec<Check> {
     if !wired_any {
         checks.push(Check::fail(
             "no host runs cship as its status line",
-            "run the installer, `cship codex-setup` for Codex CLI, or set statusLine by hand (https://cship.dev). Doctor reads user settings only, so a statusLine in a project's .claude/settings.json is not seen",
+            "run the installer, `cship codex-setup` for Codex CLI, or set statusLine by hand (https://cship.dev)",
         ));
     }
     checks
+}
+
+// ── Claude Code settings ───────────────────────────────────────────────────
+
+/// Who a Claude Code settings file belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    /// Set by an administrator; the user cannot change it.
+    Managed,
+    /// `.claude/settings.local.json` or `.claude/settings.json` of a project.
+    Project,
+    User,
+}
+
+/// Where an administrator puts Claude Code's managed settings.
+const MANAGED_SETTINGS: &str = if cfg!(target_os = "macos") {
+    "/Library/Application Support/ClaudeCode/managed-settings.json"
+} else if cfg!(windows) {
+    r"C:\Program Files\ClaudeCode\managed-settings.json"
+} else {
+    "/etc/claude-code/managed-settings.json"
+};
+
+const MANAGED_FIX: &str =
+    "a user cannot change managed settings; ask your administrator about this file";
+
+/// The settings files Claude Code takes `statusLine` from, highest priority
+/// first: managed, the project's local and shared files, then the user's.
+fn claude_settings_files(home: &Path, cwd: Option<&Path>) -> Vec<(Scope, PathBuf)> {
+    let user = crate::platform::claude_config_dir_in(home).join("settings.json");
+    let mut files = vec![(Scope::Managed, PathBuf::from(MANAGED_SETTINGS))];
+    if let Some(project) = cwd.and_then(|cwd| project_claude_dir(home, cwd)) {
+        for name in ["settings.local.json", "settings.json"] {
+            let path = project.join(name);
+            // `CLAUDE_CONFIG_DIR` can point at the project's own `.claude`.
+            if !same_file(&path, &user) {
+                files.push((Scope::Project, path));
+            }
+        }
+    }
+    files.push((Scope::User, user));
+    files
+}
+
+/// The first `.claude` directory from `cwd` upwards. The walk stops before
+/// `home`, whose `.claude` holds user settings rather than a project's.
+fn project_claude_dir(home: &Path, cwd: &Path) -> Option<PathBuf> {
+    cwd.ancestors()
+        .take_while(|dir| !same_file(dir, home))
+        .map(|dir| dir.join(".claude"))
+        .find(|dir| dir.is_dir())
+}
+
+/// Whether both paths exist and name the same file or directory.
+fn same_file(a: &Path, b: &Path) -> bool {
+    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
+}
+
+/// Report every settings file that sets `statusLine` and which one Claude Code
+/// uses. `files` is in priority order. Also returns whether that one runs cship.
+fn check_claude_code(files: &[(Scope, PathBuf)]) -> (Vec<Check>, bool) {
+    let mut checks = Vec::new();
+    // The files that set `statusLine`, highest priority first.
+    let mut set = Vec::new();
+    let mut user_without = None;
+    for (scope, path) in files {
+        match read_json_status_line(path).0 {
+            wiring @ (Wiring::Cship(_) | Wiring::Other(_)) => set.push((*scope, path, wiring)),
+            Wiring::Broken(e) => {
+                let message = format!("Claude Code: cannot read {}: {e}", path.display());
+                checks.push(if *scope == Scope::Managed {
+                    Check::warn(message, MANAGED_FIX)
+                } else {
+                    Check::fail(message, BROKEN_FILE_FIX)
+                });
+            }
+            missing @ (Wiring::NotSet | Wiring::FileMissing) => {
+                if *scope == Scope::User {
+                    user_without = Some((missing, path));
+                }
+            }
+        }
+    }
+
+    let Some((scope, path, wiring)) = set.first() else {
+        match user_without {
+            Some((Wiring::NotSet, path)) => checks.push(Check::warn(
+                format!(
+                    "Claude Code: no cship status line set in {}",
+                    path.display()
+                ),
+                STATUS_LINE_FIX,
+            )),
+            Some((_, path)) => checks.push(Check::ok(format!(
+                "Claude Code: {} not found, skipped",
+                path.display()
+            ))),
+            None => {}
+        }
+        return (checks, false);
+    };
+    let shown = path.display();
+    let used = if set.len() > 1 {
+        ", Claude Code uses this one"
+    } else {
+        ""
+    };
+    let mut wired = false;
+    match wiring {
+        Wiring::Cship(program) => {
+            wired = true;
+            checks.push(Check::ok(format!(
+                "Claude Code: runs cship ({shown}){used}"
+            )));
+            checks.push(check_binary("Claude Code", program));
+        }
+        Wiring::Other(what) => {
+            let overridden = set
+                .iter()
+                .find(|(_, _, wiring)| matches!(wiring, Wiring::Cship(_)));
+            let mut message =
+                format!("Claude Code: status line runs {what}, not cship ({shown}){used}");
+            if let Some((_, cship, _)) = overridden {
+                message += &format!(", and overrides the cship entry in {}", cship.display());
+            }
+            let fix = if *scope == Scope::Managed {
+                MANAGED_FIX
+            } else if overridden.is_some() {
+                "remove statusLine from the file Claude Code uses, or set it to run cship there"
+            } else {
+                STATUS_LINE_FIX
+            };
+            checks.push(Check::warn(message, fix));
+        }
+        _ => {}
+    }
+    for (_, path, wiring) in &set[1..] {
+        let what = match wiring {
+            Wiring::Other(what) => what,
+            _ => "cship",
+        };
+        checks.push(Check::ok(format!(
+            "Claude Code: status line runs {what} ({}), not used, a higher-priority file sets one",
+            path.display()
+        )));
+    }
+    (checks, wired)
 }
 
 /// The `statusLine` of a Claude Code or Antigravity CLI `settings.json`.
@@ -1038,6 +1184,29 @@ stdin_only = true
             Wiring::Other(_)
         ));
         assert_eq!(wiring(r#"{"model":"opus"}"#), Wiring::NotSet);
+    }
+
+    #[test]
+    fn test_managed_settings_override_the_user_file_and_are_only_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let managed = dir.path().join("managed-settings.json");
+        let user = dir.path().join("settings.json");
+        let status_line =
+            |command| format!(r#"{{"statusLine":{{"type":"command","command":"{command}"}}}}"#);
+        std::fs::write(&managed, status_line("corp-line")).unwrap();
+        std::fs::write(&user, status_line("cship")).unwrap();
+
+        let (checks, wired) = check_claude_code(&[
+            (Scope::Managed, managed.clone()),
+            (Scope::User, user.clone()),
+        ]);
+
+        assert!(!wired);
+        assert_eq!(checks[0].status, Status::Warn);
+        assert!(checks[0].message.contains(&managed.display().to_string()));
+        assert!(checks[0].message.contains(&user.display().to_string()));
+        assert_eq!(checks[0].fix.as_deref(), Some(MANAGED_FIX));
+        assert_eq!(checks[1].status, Status::Ok);
     }
 
     #[test]
