@@ -62,9 +62,16 @@ $existingCship = Get-Command cship -ErrorAction SilentlyContinue
 if ($existingCship) {
     # The old binary's per-file report is noise here; summarise it and surface
     # only its failures. An older cship may not know newer flags, so capture
-    # its output rather than passing a quiet flag.
+    # its output rather than passing a quiet flag. CLAUDE_CONFIG_DIR is unset
+    # for it because this script restores the statusLine only in ~/.claude.
     Write-Section "Clean up previous install"
-    $uninstallOut = & $existingCship.Source uninstall
+    $claudeConfigDir = $env:CLAUDE_CONFIG_DIR
+    $env:CLAUDE_CONFIG_DIR = $null
+    try {
+        $uninstallOut = & $existingCship.Source uninstall
+    } finally {
+        $env:CLAUDE_CONFIG_DIR = $claudeConfigDir
+    }
     Write-Ok "Removed previous install ($(Format-Path $existingCship.Source))"
     $uninstallOut | Where-Object { "$_" -match '^(Could not|Cannot)' } | ForEach-Object { Write-Warn "$_" }
 }

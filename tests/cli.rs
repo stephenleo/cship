@@ -2660,6 +2660,97 @@ animations = false # keep me
     );
 }
 
+/// Run `cship uninstall` with every home and install location in `home`, and
+/// `CLAUDE_CONFIG_DIR` set to `config_dir`. Returns stdout.
+fn run_uninstall(home: &std::path::Path, config_dir: &std::path::Path) -> String {
+    let out = cship()
+        .arg("uninstall")
+        .env("CLAUDE_CONFIG_DIR", config_dir)
+        .env("CLAUDE_HOME", home)
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("CODEX_HOME", home.join("codex-home"))
+        .env("LOCALAPPDATA", home.join("localappdata"))
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    String::from_utf8(out.stdout).unwrap()
+}
+
+const CSHIP_SETTINGS: &str =
+    r#"{"model":"opus","statusLine":{"type":"command","command":"cship"}}"#;
+
+fn read_json(path: &std::path::Path) -> serde_json::Value {
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+#[test]
+fn test_uninstall_cleans_settings_in_claude_config_dir_and_default_dir() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    for config_dir in [".claude", "alt-claude"] {
+        write_in(home, &format!("{config_dir}/settings.json"), CSHIP_SETTINGS);
+    }
+    write_in(home, "alt-claude/projects/abc/cship/x", "");
+
+    let stdout = run_uninstall(home, &home.join("alt-claude"));
+
+    for config_dir in [".claude", "alt-claude"] {
+        assert_eq!(
+            read_json(&home.join(config_dir).join("settings.json")),
+            serde_json::json!({"model": "opus"}),
+            "{stdout}"
+        );
+    }
+    // Only the settings are cleaned there, not `projects`.
+    assert!(home.join("alt-claude/projects/abc/cship/x").exists());
+}
+
+#[test]
+fn test_uninstall_keeps_one_claude_settings_file_and_cleans_the_other() {
+    let foreign = r#"{"statusLine":{"type":"command","command":"starship statusline"}}"#;
+    for original in ["not valid json {{{", foreign] {
+        for (kept, cleaned) in [(".claude", "alt-claude"), ("alt-claude", ".claude")] {
+            let dir = tempfile::tempdir().unwrap();
+            let home = dir.path();
+            write_in(home, &format!("{kept}/settings.json"), original);
+            write_in(home, &format!("{cleaned}/settings.json"), CSHIP_SETTINGS);
+
+            let stdout = run_uninstall(home, &home.join("alt-claude"));
+
+            assert_eq!(
+                std::fs::read_to_string(home.join(kept).join("settings.json")).unwrap(),
+                original
+            );
+            assert_eq!(
+                read_json(&home.join(cleaned).join("settings.json")),
+                serde_json::json!({"model": "opus"}),
+                "{stdout}"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_uninstall_reports_claude_config_dir_once_when_it_is_the_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    write_in(home, ".claude/settings.json", CSHIP_SETTINGS);
+
+    let stdout = run_uninstall(home, &home.join(".claude"));
+
+    assert_eq!(
+        read_json(&home.join(".claude/settings.json")),
+        serde_json::json!({"model": "opus"})
+    );
+    let settings = home.join(".claude").join("settings.json");
+    assert_eq!(
+        stdout.matches(&settings.display().to_string()).count(),
+        2, // the file and its backup
+        "{stdout}"
+    );
+}
+
 // ── #268: `cship doctor` ───────────────────────────────────────────────────
 
 /// A temp home for `cship doctor`, with a valid `~/.config/cship.toml`.
