@@ -155,7 +155,8 @@ fn check_hosts(home: &Path, cwd: Option<&Path>) -> Vec<Check> {
     let agy = crate::uninstall::antigravity_settings_path(home);
     let codex = crate::uninstall::codex_home(home).join("config.toml");
 
-    let (mut checks, mut wired_any) = check_claude_code(&claude_settings_files(home, cwd));
+    let claude = check_claude_code(&claude_settings_files(home, cwd));
+    let (mut checks, mut wired_any) = (claude.checks, claude.wired);
     let hosts = [
         ("Codex CLI", read_codex_status_line(&codex), codex),
         ("Antigravity CLI", read_json_status_line(&agy), agy),
@@ -192,10 +193,15 @@ fn check_hosts(home: &Path, cwd: Option<&Path>) -> Vec<Check> {
         checks.extend(extra);
     }
     if !wired_any {
-        checks.push(Check::fail(
-            "no host runs cship as its status line",
-            "run the installer, `cship codex-setup` for Codex CLI, or set statusLine by hand (https://cship.dev)",
-        ));
+        // When another Claude Code settings file overrides a cship entry, the
+        // installer would only rewrite the entry that is already there, so
+        // point at the warning that names the file to change instead.
+        let fix = if claude.overridden {
+            "see the Claude Code warning above: a higher-priority settings file runs another command"
+        } else {
+            "run the installer, `cship codex-setup` for Codex CLI, or set statusLine by hand (https://cship.dev)"
+        };
+        checks.push(Check::fail("no host runs cship as its status line", fix));
     }
     checks
 }
@@ -221,6 +227,16 @@ const MANAGED_SETTINGS: &str = if cfg!(target_os = "macos") {
     "/etc/claude-code/managed-settings.json"
 };
 
+/// [`MANAGED_SETTINGS`], or `CSHIP_MANAGED_SETTINGS` when set. The override
+/// lets tests run the binary without reading the machine's real managed
+/// settings, which an administrator may have set.
+fn managed_settings_path() -> PathBuf {
+    match std::env::var_os("CSHIP_MANAGED_SETTINGS") {
+        Some(path) if !path.is_empty() => PathBuf::from(path),
+        _ => PathBuf::from(MANAGED_SETTINGS),
+    }
+}
+
 const MANAGED_FIX: &str =
     "a user cannot change managed settings; ask your administrator about this file";
 
@@ -228,7 +244,7 @@ const MANAGED_FIX: &str =
 /// first: managed, the project's local and shared files, then the user's.
 fn claude_settings_files(home: &Path, cwd: Option<&Path>) -> Vec<(Scope, PathBuf)> {
     let user = crate::platform::claude_config_dir_in(home).join("settings.json");
-    let mut files = vec![(Scope::Managed, PathBuf::from(MANAGED_SETTINGS))];
+    let mut files = vec![(Scope::Managed, managed_settings_path())];
     if let Some(project) = cwd.and_then(|cwd| project_claude_dir(home, cwd)) {
         for name in ["settings.local.json", "settings.json"] {
             let path = project.join(name);
@@ -258,7 +274,17 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 /// Report every settings file that sets `statusLine` and which one Claude Code
 /// uses. `files` is in priority order. Also returns whether that one runs cship.
-fn check_claude_code(files: &[(Scope, PathBuf)]) -> (Vec<Check>, bool) {
+/// What [`check_claude_code`] found.
+struct ClaudeCode {
+    checks: Vec<Check>,
+    /// The settings file Claude Code uses runs cship.
+    wired: bool,
+    /// A higher-priority file runs another command over a cship entry, which
+    /// the checks already report with the file to change.
+    overridden: bool,
+}
+
+fn check_claude_code(files: &[(Scope, PathBuf)]) -> ClaudeCode {
     let mut checks = Vec::new();
     // The files that set `statusLine`, highest priority first.
     let mut set = Vec::new();
@@ -297,7 +323,11 @@ fn check_claude_code(files: &[(Scope, PathBuf)]) -> (Vec<Check>, bool) {
             ))),
             None => {}
         }
-        return (checks, false);
+        return ClaudeCode {
+            checks,
+            wired: false,
+            overridden: false,
+        };
     };
     let shown = path.display();
     let used = if set.len() > 1 {
@@ -306,6 +336,7 @@ fn check_claude_code(files: &[(Scope, PathBuf)]) -> (Vec<Check>, bool) {
         ""
     };
     let mut wired = false;
+    let mut overridden_cship = false;
     match wiring {
         Wiring::Cship(program) => {
             wired = true;
@@ -320,6 +351,7 @@ fn check_claude_code(files: &[(Scope, PathBuf)]) -> (Vec<Check>, bool) {
                 .find(|(_, _, wiring)| matches!(wiring, Wiring::Cship(_)));
             let mut message =
                 format!("Claude Code: status line runs {what}, not cship ({shown}){used}");
+            overridden_cship = overridden.is_some();
             if let Some((_, cship, _)) = overridden {
                 message += &format!(", and overrides the cship entry in {}", cship.display());
             }
@@ -344,7 +376,11 @@ fn check_claude_code(files: &[(Scope, PathBuf)]) -> (Vec<Check>, bool) {
             path.display()
         )));
     }
-    (checks, wired)
+    ClaudeCode {
+        checks,
+        wired,
+        overridden: overridden_cship,
+    }
 }
 
 /// The `statusLine` of a Claude Code or Antigravity CLI `settings.json`.
@@ -1196,7 +1232,7 @@ stdin_only = true
         std::fs::write(&managed, status_line("corp-line")).unwrap();
         std::fs::write(&user, status_line("cship")).unwrap();
 
-        let (checks, wired) = check_claude_code(&[
+        let ClaudeCode { checks, wired, .. } = check_claude_code(&[
             (Scope::Managed, managed.clone()),
             (Scope::User, user.clone()),
         ]);

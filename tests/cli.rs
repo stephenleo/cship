@@ -2716,6 +2716,12 @@ fn run_doctor(home: &std::path::Path) -> (String, i32) {
     run_doctor_with(home, None)
 }
 
+/// The managed settings file doctor reads in tests, in place of the machine's
+/// real one. Absent unless a test writes it.
+fn managed_settings(home: &std::path::Path) -> std::path::PathBuf {
+    home.join("managed").join("managed-settings.json")
+}
+
 /// [`run_doctor`] with `CLAUDE_CONFIG_DIR` set to `config_dir`, or removed.
 fn run_doctor_with(home: &std::path::Path, config_dir: Option<&std::path::Path>) -> (String, i32) {
     run_doctor_from(home, home, config_dir)
@@ -2740,6 +2746,7 @@ fn run_doctor_from(
         .env("USERPROFILE", home)
         .env("CODEX_HOME", home.join("codex-home"))
         .env("PATH", home.join("empty-bin"))
+        .env("CSHIP_MANAGED_SETTINGS", managed_settings(home))
         .output()
         .unwrap();
     (
@@ -3005,6 +3012,7 @@ fn test_doctor_finds_usage_limits_token_without_printing_it() {
         .env("HOME", home.path())
         .env("USERPROFILE", home.path())
         .env("CLAUDE_CONFIG_DIR", home.path().join("claude-config"))
+        .env("CSHIP_MANAGED_SETTINGS", managed_settings(home.path()))
         .env("CODEX_HOME", home.path().join("codex-home"))
         .env("PATH", home.path().join("empty-bin"))
         .output()
@@ -3084,6 +3092,11 @@ fn test_doctor_project_local_settings_override_the_user_cship_entry() {
         .unwrap_or_else(|| panic!("{stdout}"));
     assert!(warning.contains("overrides the cship entry in"), "{stdout}");
     assert!(warning.contains("settings.local.json"), "{stdout}");
+    assert!(
+        stdout.contains("fix: see the Claude Code warning above"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("run the installer"), "{stdout}");
     let user = std::path::Path::new(".claude").join("settings.json");
     assert!(
         warning.contains(&home.path().join(user).display().to_string()),
@@ -3118,4 +3131,27 @@ fn test_doctor_from_a_project_subdirectory_reports_each_settings_file() {
         2,
         "{stdout}"
     );
+}
+
+#[test]
+fn test_doctor_managed_settings_override_is_reported_with_the_admin_fix() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    write_in(
+        home.path(),
+        "managed/managed-settings.json",
+        &serde_json::json!({"statusLine": {"type": "command", "command": "corp-line"}}).to_string(),
+    );
+
+    let (stdout, code) = run_doctor(home.path());
+
+    assert_eq!(code, 1, "{stdout}");
+    let warning = stdout
+        .lines()
+        .find(|l| l.contains("warn  Claude Code: status line runs \"corp-line\""))
+        .unwrap_or_else(|| panic!("{stdout}"));
+    assert!(warning.contains("managed-settings.json"), "{stdout}");
+    assert!(warning.contains("overrides the cship entry in"), "{stdout}");
+    assert!(stdout.contains("ask your administrator"), "{stdout}");
+    assert!(!stdout.contains("run the installer"), "{stdout}");
 }
