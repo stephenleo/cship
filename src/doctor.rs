@@ -267,7 +267,6 @@ fn project_claude_dir(home: &Path, cwd: &Path) -> Option<PathBuf> {
         .find(|dir| dir.is_dir())
 }
 
-/// Whether both paths exist and name the same file or directory.
 /// What [`check_claude_code`] found.
 struct ClaudeCode {
     checks: Vec<Check>,
