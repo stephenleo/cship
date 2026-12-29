@@ -3,7 +3,8 @@
 //!
 //! The agent configs are the ones the installers write:
 //!
-//! - Claude Code: `statusLine` in `~/.claude/settings.json`
+//! - Claude Code: `statusLine` in `~/.claude/settings.json`, and in
+//!   `$CLAUDE_CONFIG_DIR/settings.json` when set (`/cship:setup` writes there)
 //! - Antigravity CLI: `statusLine` in `~/.gemini/antigravity-cli/settings.json`
 //! - Codex: `[mcp_servers.cship]` and `tui.status_line_provider` in
 //!   `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`), the entries
@@ -35,6 +36,12 @@ pub fn run() {
     };
     remove_binary(&home);
     remove_statusline_from_settings(&home);
+    // The installers write to `~/.claude` even when `CLAUDE_CONFIG_DIR` is set;
+    // `/cship:setup` writes to `CLAUDE_CONFIG_DIR`.
+    let current = crate::platform::claude_config_dir_in(&home).join("settings.json");
+    if current != claude_settings_path(&home) {
+        remove_cship_statusline(&current);
+    }
     remove_statusline_from_antigravity(&home);
     remove_codex_config(&codex_home(&home), crate::clock::now_epoch());
     remove_cache_directories(&home);

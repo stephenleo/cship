@@ -66,11 +66,12 @@ ok "$OS $ARCH → $TARGET"
 # ── 2. Uninstall any existing cship ───────────────────────────────────────────
 # The old binary's per-file report is noise here; summarise it and surface only
 # its failures ("Could not ..."). An older cship may not know newer flags, so
-# capture its output rather than passing a quiet flag.
+# capture its output rather than passing a quiet flag. CLAUDE_CONFIG_DIR is unset
+# for it because step 7a restores the statusLine only in ~/.claude.
 if command -v cship >/dev/null 2>&1; then
   section "Clean up previous install"
   OLD_CSHIP=$(command -v cship)
-  UNINSTALL_OUT=$(cship uninstall 2>&1) || { rc=$?; printf '%s\n' "$UNINSTALL_OUT" >&2; exit "$rc"; }
+  UNINSTALL_OUT=$(unset CLAUDE_CONFIG_DIR; cship uninstall 2>&1) || { rc=$?; printf '%s\n' "$UNINSTALL_OUT" >&2; exit "$rc"; }
   ok "Removed previous install ($(tilde "$OLD_CSHIP"))"
   printf '%s\n' "$UNINSTALL_OUT" | grep -E '^(Could not|Cannot)' | while IFS= read -r line; do warn "$line"; done || true
 fi
