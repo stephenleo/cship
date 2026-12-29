@@ -249,7 +249,7 @@ fn claude_settings_files(home: &Path, cwd: Option<&Path>) -> Vec<(Scope, PathBuf
         for name in ["settings.local.json", "settings.json"] {
             let path = project.join(name);
             // `CLAUDE_CONFIG_DIR` can point at the project's own `.claude`.
-            if !same_file(&path, &user) {
+            if !crate::platform::same_file(&path, &user) {
                 files.push((Scope::Project, path));
             }
         }
@@ -262,16 +262,12 @@ fn claude_settings_files(home: &Path, cwd: Option<&Path>) -> Vec<(Scope, PathBuf
 /// `home`, whose `.claude` holds user settings rather than a project's.
 fn project_claude_dir(home: &Path, cwd: &Path) -> Option<PathBuf> {
     cwd.ancestors()
-        .take_while(|dir| !same_file(dir, home))
+        .take_while(|dir| !crate::platform::same_file(dir, home))
         .map(|dir| dir.join(".claude"))
         .find(|dir| dir.is_dir())
 }
 
 /// Whether both paths exist and name the same file or directory.
-fn same_file(a: &Path, b: &Path) -> bool {
-    matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
-}
-
 /// What [`check_claude_code`] found.
 struct ClaudeCode {
     checks: Vec<Check>,

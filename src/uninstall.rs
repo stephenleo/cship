@@ -37,10 +37,12 @@ pub fn run() {
     remove_binary(&home);
     remove_statusline_from_settings(&home);
     // The installers write to `~/.claude` even when `CLAUDE_CONFIG_DIR` is set;
-    // `/cship:setup` writes to `CLAUDE_CONFIG_DIR`.
-    let current = crate::platform::claude_config_dir_in(&home).join("settings.json");
-    if current != claude_settings_path(&home) {
-        remove_cship_statusline(&current);
+    // `/cship:setup` writes to `CLAUDE_CONFIG_DIR`. A relative or symlinked
+    // value can name `~/.claude` itself, which is cleaned once.
+    let config_dir = crate::platform::claude_config_dir_in(&home);
+    let default_dir = home.join(".claude");
+    if config_dir != default_dir && !crate::platform::same_file(&config_dir, &default_dir) {
+        remove_cship_statusline(&config_dir.join("settings.json"));
     }
     remove_statusline_from_antigravity(&home);
     remove_codex_config(&codex_home(&home), crate::clock::now_epoch());

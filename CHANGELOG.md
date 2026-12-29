@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - `cship doctor` now reads Claude Code's project and managed settings as well as the user `settings.json`. From the current directory it walks up to the first directory with `.claude/` (stopping at the home directory) and reads `settings.local.json` and `settings.json` there. It lists each file that sets `statusLine`, says which one Claude Code uses, passes when that one runs cship, and warns when it runs another command and overrides a cship entry. Managed settings are only reported. A `statusLine` set only in a project's settings is no longer counted as missing, and when another file overrides a cship entry the failure points to that warning instead of the installer ([#275](https://github.com/stephenleo/cship/issues/275))
 
 ### Fixed
-- `cship uninstall` now also removes the cship `statusLine` from `settings.json` in `CLAUDE_CONFIG_DIR` when it is set, as well as from `~/.claude/settings.json`. Before, a `statusLine` added there by `/cship:setup` was left behind and kept calling the removed binary. Re-running `install.sh` or `install.ps1` to upgrade still leaves the `CLAUDE_CONFIG_DIR` settings as they are
+- `cship uninstall` now also removes the cship `statusLine` from `settings.json` in `CLAUDE_CONFIG_DIR` when it is set, as well as from `~/.claude/settings.json`. Before, a `statusLine` added there by `/cship:setup` was left behind and kept calling the removed binary. A relative or symlinked `CLAUDE_CONFIG_DIR` that names `~/.claude` itself is cleaned once. Re-running `install.sh` or `install.ps1` to upgrade still leaves the `CLAUDE_CONFIG_DIR` settings as they are
 
 ## [3.0.0] - 2026-12-27
 
