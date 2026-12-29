@@ -2718,6 +2718,15 @@ fn run_doctor(home: &std::path::Path) -> (String, i32) {
 
 /// [`run_doctor`] with `CLAUDE_CONFIG_DIR` set to `config_dir`, or removed.
 fn run_doctor_with(home: &std::path::Path, config_dir: Option<&std::path::Path>) -> (String, i32) {
+    run_doctor_from(home, home, config_dir)
+}
+
+/// [`run_doctor_with`] started from `cwd` instead of `home`.
+fn run_doctor_from(
+    home: &std::path::Path,
+    cwd: &std::path::Path,
+    config_dir: Option<&std::path::Path>,
+) -> (String, i32) {
     let mut cmd = cship();
     match config_dir {
         Some(dir) => cmd.env("CLAUDE_CONFIG_DIR", dir),
@@ -2725,7 +2734,7 @@ fn run_doctor_with(home: &std::path::Path, config_dir: Option<&std::path::Path>)
     };
     let out = cmd
         .arg("doctor")
-        .current_dir(home)
+        .current_dir(cwd)
         .env("CLAUDE_HOME", home)
         .env("HOME", home)
         .env("USERPROFILE", home)
@@ -3030,4 +3039,83 @@ fn test_doctor_reads_claude_config_dir() {
     assert_eq!(code, 0, "{stdout}");
     assert!(stdout.contains("ok    Claude Code: runs cship"), "{stdout}");
     assert!(stdout.contains("alt-claude"), "{stdout}");
+}
+
+// ── #275: `cship doctor` reads project settings ────────────────────────────
+
+/// Write `<home>/project/.claude/<file>` with a `statusLine` running `command`.
+fn project_status_line(home: &std::path::Path, file: &str, command: &str) {
+    let settings = serde_json::json!({
+        "statusLine": {"type": "command", "command": command}
+    });
+    write_in(
+        home,
+        &format!("project/.claude/{file}"),
+        &settings.to_string(),
+    );
+}
+
+#[test]
+fn test_doctor_cship_only_in_project_settings_passes() {
+    let home = doctor_home();
+    project_status_line(home.path(), "settings.json", &this_cship_command());
+    let before = snapshot(home.path());
+
+    let (stdout, code) = run_doctor_from(home.path(), &home.path().join("project"), None);
+
+    assert_eq!(code, 0, "{stdout}");
+    assert!(stdout.contains("ok    Claude Code: runs cship"), "{stdout}");
+    assert!(stdout.contains("0 failed, 0 warnings."), "{stdout}");
+    assert_eq!(snapshot(home.path()), before, "doctor writes no file");
+}
+
+#[test]
+fn test_doctor_project_local_settings_override_the_user_cship_entry() {
+    let home = doctor_home();
+    claude_status_line(home.path(), &this_cship_command());
+    project_status_line(home.path(), "settings.local.json", "starship statusline");
+
+    let (stdout, code) = run_doctor_from(home.path(), &home.path().join("project"), None);
+
+    assert_eq!(code, 1, "{stdout}");
+    let warning = stdout
+        .lines()
+        .find(|l| l.contains("warn  Claude Code: status line runs \"starship statusline\""))
+        .unwrap_or_else(|| panic!("{stdout}"));
+    assert!(warning.contains("overrides the cship entry in"), "{stdout}");
+    assert!(warning.contains("settings.local.json"), "{stdout}");
+    let user = std::path::Path::new(".claude").join("settings.json");
+    assert!(
+        warning.contains(&home.path().join(user).display().to_string()),
+        "{stdout}"
+    );
+    assert!(
+        !stdout.contains("ok    Claude Code: runs cship"),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn test_doctor_from_a_project_subdirectory_reports_each_settings_file() {
+    let home = doctor_home();
+    claude_status_line(home.path(), "starship statusline");
+    project_status_line(home.path(), "settings.json", "starship statusline");
+    project_status_line(home.path(), "settings.local.json", &this_cship_command());
+    let subdir = home.path().join("project/src/deep");
+    std::fs::create_dir_all(&subdir).unwrap();
+
+    let (stdout, code) = run_doctor_from(home.path(), &subdir, None);
+
+    assert_eq!(code, 0, "{stdout}");
+    let used = stdout
+        .lines()
+        .find(|l| l.contains("ok    Claude Code: runs cship"))
+        .unwrap_or_else(|| panic!("{stdout}"));
+    assert!(used.contains("settings.local.json"), "{stdout}");
+    assert!(used.contains("Claude Code uses this one"), "{stdout}");
+    assert_eq!(
+        stdout.matches("not used, a higher-priority file").count(),
+        2,
+        "{stdout}"
+    );
 }

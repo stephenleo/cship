@@ -50,6 +50,8 @@ cship doctor
 
 It checks that each host (Claude Code, Codex CLI, Antigravity CLI) runs cship as its status line and that the command resolves to the cship binary, which config file is loaded and whether it parses, and any key cship does not know, such as a misspelled `widht` under `[cship.context_bar]`, with the closest known key as a suggestion. cship ignores unknown keys when it renders, so a typo otherwise leaves the default in place without a message. Every line is `ok`, `warn` or `fail` with a one-line fix, and the exit code is 1 when a check fails.
 
+For Claude Code, doctor also checks project settings. It walks up from the current directory to the first one with a `.claude/` folder (stopping at your home directory), reads `settings.local.json` and `settings.json` there, and then your user `settings.json`, plus any managed settings. It lists each file that sets `statusLine` and says which one Claude Code uses, so run it from inside the project where the status line looks wrong.
+
 Then run `cship explain` to see what each module renders:
 
 ```sh
