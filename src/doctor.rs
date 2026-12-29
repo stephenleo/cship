@@ -272,8 +272,6 @@ fn same_file(a: &Path, b: &Path) -> bool {
     matches!((a.canonicalize(), b.canonicalize()), (Ok(a), Ok(b)) if a == b)
 }
 
-/// Report every settings file that sets `statusLine` and which one Claude Code
-/// uses. `files` is in priority order. Also returns whether that one runs cship.
 /// What [`check_claude_code`] found.
 struct ClaudeCode {
     checks: Vec<Check>,
@@ -284,6 +282,8 @@ struct ClaudeCode {
     overridden: bool,
 }
 
+/// Report every settings file that sets `statusLine` and which one Claude Code
+/// uses. `files` is in priority order.
 fn check_claude_code(files: &[(Scope, PathBuf)]) -> ClaudeCode {
     let mut checks = Vec::new();
     // The files that set `statusLine`, highest priority first.
