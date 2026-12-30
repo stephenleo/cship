@@ -35,6 +35,7 @@ Fields with the same name as in Claude Code are read as usual. A few have their 
 | `$cship.context_bar`, `$cship.context_window.*` | `context_window`, same fields as Claude Code |
 | `$cship.usage_limits` | `quota` buckets, see [Usage limits](#usage-limits) |
 | `$cship.compactions` | `CHECKPOINT` steps in the transcript at `transcript_path` |
+| `$cship.cycle_mode` | `cycle_mode` (`plan`, `auto` or `accept-edits`). agy omits it in its default mode, so the token renders nothing there |
 | `$cship.workspace.*`, `$cship.cwd`, `$cship.session_id`, `$cship.version`, `$cship.vim`, `$cship.agent` | the fields of the same name, when agy sends them |
 | Starship passthrough (`$git_branch`, ...) | runs `starship module` as usual |
 

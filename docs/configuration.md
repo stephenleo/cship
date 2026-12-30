@@ -415,6 +415,35 @@ max_style   = "bold red"
 
 ---
 
+## `[cship.cycle_mode]` — Agent Mode
+
+Displays the agent's active mode from the top-level `cycle_mode` field of the session JSON. [Antigravity CLI](/antigravity) sends `plan`, `auto` or `accept-edits`, and omits the field in its default mode, so the module renders nothing there. Claude Code and Codex do not send it. Any other value is shown as sent, with the base `style`.
+
+**Token:** `$cship.cycle_mode`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `disabled` | `bool` | `false` | Hide this module |
+| `style` | `string` | — | Base ANSI style. Used for every mode that has no per-mode style set, in place of the built-in colors |
+| `symbol` | `string` | — | Prefix symbol |
+| `format` | `string` | — | Format string; `$value` = mode |
+| `plan_style` | `string` | `"bold cyan"` | Style applied in `plan` mode |
+| `auto_style` | `string` | `"bold yellow"` | Style applied in `auto` mode |
+| `accept_edits_style` | `string` | `"bold purple"` | Style applied in `accept-edits` mode |
+
+**Variables:** `$value` (mode, e.g. `plan`), `$symbol`, `$style`
+
+The style for a mode is its per-mode style if set, then `style`, then the built-in color. Modes are matched case-insensitively.
+
+```toml
+[cship.cycle_mode]
+format     = "[$symbol$value]($style)"
+symbol     = "⏸ "
+plan_style = "bold green"
+```
+
+---
+
 ## `[cship.session]` — Session Identity
 
 Displays session metadata (session ID, transcript path, output style, cship version).

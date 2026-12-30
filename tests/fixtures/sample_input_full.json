@@ -44,6 +44,7 @@
   "effort": {
     "level": "high"
   },
+  "cycle_mode": "plan",
   "rate_limits": {
     "five_hour": {
       "used_percentage": 23.5,

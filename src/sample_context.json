@@ -43,5 +43,6 @@
   },
   "effort": {
     "level": "high"
-  }
+  },
+  "cycle_mode": "plan"
 }

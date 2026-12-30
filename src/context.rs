@@ -82,6 +82,10 @@ pub struct Context {
     /// Code omits it.
     #[serde(default, deserialize_with = "lenient")]
     pub product: Option<String>,
+    /// Active agent mode. Antigravity CLI sends `accept-edits`, `auto` or
+    /// `plan`, and omits the field in its default mode.
+    #[serde(default, deserialize_with = "lenient")]
+    pub cycle_mode: Option<String>,
     /// Antigravity CLI quota buckets, keyed by bucket id (such as
     /// `gemini-weekly`). Mapped onto `rate_limits` at ingest.
     #[serde(default, deserialize_with = "lenient_map")]
@@ -239,6 +243,7 @@ impl Context {
         clean(&mut self.transcript_path);
         clean(&mut self.version);
         clean(&mut self.product);
+        clean(&mut self.cycle_mode);
         if let Some(m) = &mut self.model {
             clean(&mut m.id);
             clean(&mut m.display_name);
@@ -602,6 +607,15 @@ mod tests {
         let seven = rl.seven_day.unwrap();
         assert!((seven.used_percentage.unwrap() - 10.0).abs() < 1e-9);
         assert_eq!(seven.resets_at, Some(1_000_000 + 86_400));
+    }
+
+    #[test]
+    fn test_antigravity_cycle_mode_parsed() {
+        let ctx = ingest(r#"{"product":"antigravity","cycle_mode":"plan"}"#);
+        assert_eq!(ctx.host, Host::Antigravity);
+        assert_eq!(ctx.cycle_mode.as_deref(), Some("plan"));
+        let ctx = ingest(r#"{"product":"antigravity"}"#);
+        assert!(ctx.cycle_mode.is_none());
     }
 
     #[test]

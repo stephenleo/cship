@@ -2501,6 +2501,33 @@ fn test_antigravity_skips_oauth_account_lookup() {
     assert!(!stderr.contains("credential retrieval failed"), "{stderr}");
 }
 
+const AGY_CYCLE_MODE_CONFIG: &str = "tests/fixtures/antigravity_cycle_mode.toml";
+
+#[test]
+fn test_antigravity_cycle_mode_plan_renders_styled() {
+    let raw = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let mut v: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    v["cycle_mode"] = serde_json::json!("plan");
+    let (stdout, _) = render_agy(AGY_CYCLE_MODE_CONFIG, &v.to_string());
+    // plan gets its built-in "bold cyan" style.
+    assert_eq!(stdout, "Gemini 4 Hydrogen (High) | \x1b[1;36mplan\x1b[0m\n");
+}
+
+#[test]
+fn test_antigravity_cycle_mode_absent_renders_nothing() {
+    let stdin = std::fs::read_to_string(AGY_INPUT).unwrap();
+    let (stdout, stderr) = render_agy(AGY_CYCLE_MODE_CONFIG, &stdin);
+    assert_eq!(stdout, "Gemini 4 Hydrogen (High) | \n");
+    assert!(
+        stderr.contains("cship.cycle_mode: cycle_mode absent"),
+        "{stderr}"
+    );
+    assert!(
+        !stderr.contains("WARN"),
+        "default mode must not warn: {stderr}"
+    );
+}
+
 #[test]
 fn test_antigravity_explain_sample_file_applies_host_fallbacks() {
     // With no piped stdin, explain reads ~/.config/cship/sample-context.json. That path
