@@ -16,7 +16,7 @@ const PLAIN_TOKENS = new Set(['fill', 'starship_prompt', 'omp_prompt'])
 
 // Native modules the playground can't render: they run a subprocess or read
 // local files (see "What the browser can't render" in docs/playground.md).
-const NO_BROWSER_OUTPUT = ['cship.account', 'cship.compactions']
+const NO_BROWSER_OUTPUT = ['cship.account', 'cship.compactions', 'cship.git_branch']
 
 /** The VitePress title in a fence's info string (```toml [title]), if any. */
 function fenceTitle(info) {
@@ -111,7 +111,7 @@ function scan(body) {
  *   options it shows render. The row goes in the block's `[cship]` table if it
  *   has one, else in a new `[cship]` table before the first table header.
  * - No link when nothing in the layout renders in the browser: no `$cship.*`
- *   token, or only `$cship.account` and `$cship.compactions`.
+ *   token, or only `$cship.account`, `$cship.compactions` and `$cship.git_branch`.
  *
  * Returns { config, tokens, added } where `tokens` are the layout's `$cship`
  * and table tokens (without `$`) and `added` is the row that was added, if any.

@@ -190,6 +190,11 @@ fn is_disabled(name: &str, cfg: &crate::config::CshipConfig) -> bool {
             .as_ref()
             .and_then(|m| m.disabled)
             .unwrap_or(false),
+        "git_branch" => cfg
+            .git_branch
+            .as_ref()
+            .and_then(|m| m.disabled)
+            .unwrap_or(false),
         "usage_limits" => cfg
             .usage_limits
             .as_ref()
@@ -320,6 +325,10 @@ fn error_hint_for(
         "workspace" => (
             "workspace data absent from Claude Code context".into(),
             WIRING_HINT.into(),
+        ),
+        "git_branch" => (
+            "not inside a git repository, or its .git could not be read".into(),
+            "cship reads .git/HEAD from workspace.current_dir (or cwd) and its parents. Start Claude Code inside a git repository, or run a render with RUST_LOG=warn to see why .git could not be read.".into(),
         ),
         "usage_limits"
             if crate::modules::usage_limits::stdin_only(cfg.usage_limits.as_ref()) =>
@@ -464,6 +473,7 @@ fn config_section_for(module_name: &str, cfg: &crate::config::CshipConfig) -> &'
             "[cship.session]"
         }
         "workspace" if cfg.workspace.is_some() => "[cship.workspace]",
+        "git_branch" if cfg.git_branch.is_some() => "[cship.git_branch]",
         "usage_limits" if cfg.usage_limits.is_some() => "[cship.usage_limits]",
         "account" if cfg.account.is_some() => "[cship.account]",
         _ => "(default)",

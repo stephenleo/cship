@@ -445,6 +445,34 @@ Displays the current working directory or project directory.
 
 ---
 
+## `[cship.git_branch]` (Git Branch) {#git-branch}
+
+Displays the git branch of the session's directory (`workspace.current_dir`, or `cwd` when that is absent). cship walks up from that directory to the first `.git` and reads its `HEAD` file, so it needs no Starship and never runs `git`. A `.git` file, as in worktrees and submodules, is followed through its `gitdir:` line. A detached HEAD shows the first 7 characters of the commit hash through `detached_format`. Returns nothing outside a git repository.
+
+**Token:** `$cship.git_branch`
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `disabled` | `bool` | `false` | Hide this module |
+| `style` | `string` | `"bold purple"` | ANSI style |
+| `symbol` | `string` | `"⎇ "` | Prefix symbol |
+| `format` | `string` | `"[$symbol$branch]($style)"` | Format string for a branch |
+| `detached_format` | `string` | `"[$symbol@$branch]($style)"` | Format string for a detached HEAD |
+| `truncation_length` | `integer` | `0` | Longest branch name shown, in characters (`0` shows it all) |
+| `truncation_symbol` | `string` | `"…"` | Appended to a truncated branch name |
+
+**Variables:** `$branch` (branch name, or the short hash when detached; `$value` works too), `$symbol`, `$style`
+
+The field names match Starship's `[git_branch]`, so its `symbol`, `style` and truncation settings carry over.
+
+```toml
+[cship.git_branch]
+style             = "bold green"
+truncation_length = 24
+```
+
+---
+
 ## `[cship.usage_limits]` — API Usage Limits
 
 Displays 5-hour and 7-day API utilization percentages with time-to-reset.

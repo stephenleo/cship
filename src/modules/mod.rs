@@ -5,6 +5,7 @@ pub mod context_bar;
 pub mod context_window;
 pub mod cost;
 pub mod effort;
+pub mod git_branch;
 pub mod model;
 pub mod peak_usage;
 pub mod session;
@@ -51,6 +52,7 @@ pub const ALL_NATIVE_MODULES: &[&str] = &[
     "cship.output_style",
     "cship.workspace.current_dir",
     "cship.workspace.project_dir",
+    "cship.git_branch",
     "cship.usage_limits",
     "cship.usage_limits.per_model",
     "cship.usage_limits.opus",
@@ -138,6 +140,8 @@ pub fn render_module(
         // Workspace modules
         "cship.workspace.current_dir" => workspace::render_current_dir(ctx, cfg),
         "cship.workspace.project_dir" => workspace::render_project_dir(ctx, cfg),
+        // Git branch module: read from .git/HEAD, no subprocess
+        "cship.git_branch" => git_branch::render(ctx, cfg),
         // Usage limits module — non-blocking thread dispatch for live API data
         "cship.usage_limits" => usage_limits::render(ctx, cfg),
         "cship.usage_limits.per_model" => usage_limits::render_per_model(ctx, cfg),
