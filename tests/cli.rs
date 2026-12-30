@@ -3297,3 +3297,88 @@ fn test_doctor_managed_settings_override_is_reported_with_the_admin_fix() {
     assert!(stdout.contains("ask your administrator"), "{stdout}");
     assert!(!stdout.contains("run the installer"), "{stdout}");
 }
+
+// ── Native git branch ($cship.git_branch) ────────────────────────────────
+
+/// Session JSON whose `workspace.current_dir` and `cwd` are `dir`.
+fn git_session_json(dir: &std::path::Path) -> String {
+    let d = dir.to_str().unwrap().replace('\\', "\\\\");
+    format!(
+        r#"{{"session_id":"git","cwd":"{d}","version":"1.0","model":{{"id":"claude-opus-4-6","display_name":"Opus"}},"workspace":{{"current_dir":"{d}","project_dir":"{d}"}},"cost":{{"total_cost_usd":0.0}}}}"#
+    )
+}
+
+/// Renders `dir` with `config` (a whole `cship.toml`) and returns stdout.
+fn render_git_branch(dir: &std::path::Path, config: &str) -> String {
+    let cfg_dir = tempfile::tempdir().unwrap();
+    let cfg_path = cfg_dir.path().join("cship.toml");
+    std::fs::write(&cfg_path, config).unwrap();
+    let output = cship()
+        .args(["--config", cfg_path.to_str().unwrap()])
+        .write_stdin(git_session_json(dir))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// A repository made by hand: `root/.git/HEAD` holds `head`. No `git` binary needed.
+fn fake_repo(head: &str) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".git")).unwrap();
+    std::fs::write(dir.path().join(".git/HEAD"), head).unwrap();
+    dir
+}
+
+const GIT_BRANCH_LINE: &str = "[cship]\nlines = [\"$cship.model $cship.git_branch\"]\n";
+
+#[test]
+fn test_git_branch_renders_branch_with_default_symbol_and_style() {
+    let repo = fake_repo("ref: refs/heads/feature/x\n");
+    let nested = repo.path().join("src/app");
+    std::fs::create_dir_all(&nested).unwrap();
+    assert_eq!(
+        render_git_branch(&nested, GIT_BRANCH_LINE),
+        "Opus \x1b[1;35m⎇ feature/x\x1b[0m\n"
+    );
+}
+
+#[test]
+fn test_git_branch_detached_head_uses_detached_format() {
+    let repo = fake_repo("89abcdef0123456789abcdef0123456789abcdef\n");
+    let config = format!(
+        "{GIT_BRANCH_LINE}\n[cship.git_branch]\nstyle = \"\"\ndetached_format = \"[$symbol$branch](green) detached\"\n"
+    );
+    assert_eq!(
+        render_git_branch(repo.path(), &config),
+        "Opus \x1b[32m⎇ 89abcde\x1b[0m detached\n"
+    );
+}
+
+#[test]
+fn test_git_branch_follows_worktree_gitdir_file() {
+    let root = tempfile::tempdir().unwrap();
+    let gitdir = root.path().join("main/.git/worktrees/wt");
+    std::fs::create_dir_all(&gitdir).unwrap();
+    std::fs::write(gitdir.join("HEAD"), "ref: refs/heads/wt-274\n").unwrap();
+    let wt = root.path().join("wt");
+    std::fs::create_dir(&wt).unwrap();
+    std::fs::write(wt.join(".git"), "gitdir: ../main/.git/worktrees/wt\n").unwrap();
+    let config = format!(
+        "{GIT_BRANCH_LINE}\n[cship.git_branch]\nsymbol = \"on \"\nstyle = \"\"\ntruncation_length = 4\ntruncation_symbol = \"~\"\n"
+    );
+    assert_eq!(render_git_branch(&wt, &config), "Opus on wt-2~\n");
+}
+
+#[test]
+fn test_git_branch_outside_repo_renders_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(render_git_branch(dir.path(), GIT_BRANCH_LINE), "Opus \n");
+}
+
+#[test]
+fn test_git_branch_disabled_renders_nothing() {
+    let repo = fake_repo("ref: refs/heads/main\n");
+    let config = format!("{GIT_BRANCH_LINE}\n[cship.git_branch]\ndisabled = true\n");
+    assert_eq!(render_git_branch(repo.path(), &config), "Opus \n");
+}

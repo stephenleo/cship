@@ -18,6 +18,8 @@ In the example above, `$directory`, `$git_branch`, and `$git_status` are Starshi
 
 **Prerequisite:** [Starship](https://starship.rs) must be installed and on your `$PATH`.
 
+For the branch alone, the native [`$cship.git_branch`](/configuration#git-branch) needs no Starship: it reads `.git/HEAD` itself and runs no subprocess.
+
 ## CSHIP_* Environment Variables
 
 Before each Starship subprocess call, cship sets the following environment variables so your Starship modules can access Claude Code session data:

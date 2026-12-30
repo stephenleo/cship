@@ -204,6 +204,7 @@ Everything in the [Claude Code status line documentation](https://code.claude.co
 | `$cship.effort` | Reasoning effort level (`low`/`medium`/`high`/`xhigh`/`max`) |
 | `$cship.session` | Session identity info |
 | `$cship.workspace` | Workspace/project directory |
+| `$cship.git_branch` | Git branch of the session's directory, read from `.git/HEAD` (no Starship needed) |
 
 Full configuration reference: **https://cship.dev**
 

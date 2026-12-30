@@ -128,6 +128,17 @@
             }
           ]
         },
+        "git_branch": {
+          "description": "Configuration for the `[cship.git_branch]` section.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GitBranchConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "usage_limits": {
           "anyOf": [
             {
@@ -979,6 +990,63 @@
           ]
         },
         "format": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "GitBranchConfig": {
+      "description": "Configuration for `[cship.git_branch]`: the git branch of the session's\nworking directory, read from `.git/HEAD` without running `git`.\n\nThe key names match Starship's `[git_branch]`, so its settings carry over.",
+      "type": "object",
+      "properties": {
+        "disabled": {
+          "description": "When `true`, the module renders nothing.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "style": {
+          "description": "Style for `$style`. Defaults to `\"bold purple\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "description": "Text for `$symbol`. Defaults to `\"⎇ \"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "format": {
+          "description": "Format for a branch. `$branch` is the branch name. Defaults to\n`\"[$symbol$branch]($style)\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "detached_format": {
+          "description": "Format for a detached HEAD. `$branch` is the first 7 characters of the\ncommit hash. Defaults to `\"[$symbol@$branch]($style)\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "truncation_length": {
+          "description": "Longest branch name shown, in characters. A longer name is cut and ends\nwith `truncation_symbol`. Unset or `0` shows the whole name.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "truncation_symbol": {
+          "description": "Text added to a truncated branch name. Defaults to `\"…\"`.",
           "type": [
             "string",
             "null"

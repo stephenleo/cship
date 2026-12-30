@@ -71,7 +71,7 @@ Every `toml` block in `docs/` that is a cship config (an untitled fence, or one 
 
 - A block that sets `lines` or `format` in `[cship]` opens exactly as written.
 - A fragment-only block, with module tables such as `[cship.model]` and no `lines` or `format`, opens with `lines = ["$cship.model"]` added so it renders. The row has one token per table, in order, and a free-form map such as `[cship.account.labels]` counts as its module. It goes into the block's `[cship]` table, or into a new `[cship]` table above the first table header.
-- A block gets no link when nothing in its layout renders in the browser: it has no `$cship.*` token, or only `$cship.account` and `$cship.compactions` (see [what the browser can't render](https://cship.dev/playground#limits)). The `"$schema"` example and a lone `[cship.starship_prompt]` table get no link for this reason.
+- A block gets no link when nothing in its layout renders in the browser: it has no `$cship.*` token, or only `$cship.account`, `$cship.compactions` and `$cship.git_branch` (see [what the browser can't render](https://cship.dev/playground#limits)). The `"$schema"` example and a lone `[cship.starship_prompt]` table get no link for this reason.
 
 After changing the link code or the docs examples, run `npm test` in `docs/`. It checks this rule on every docs page and, once `wasm/build.sh` has run, that each link renders a non-empty statusline for `tests/fixtures/sample_input_full.json`.
 

@@ -20,6 +20,8 @@ pub struct CshipConfig {
     pub effort: Option<EffortConfig>,
     pub session: Option<SessionConfig>,
     pub workspace: Option<WorkspaceConfig>,
+    /// Configuration for the `[cship.git_branch]` section.
+    pub git_branch: Option<GitBranchConfig>,
     pub usage_limits: Option<UsageLimitsConfig>,
     pub peak_usage: Option<PeakUsageConfig>,
     pub starship_prompt: Option<StarshipPromptConfig>,
@@ -353,6 +355,31 @@ pub struct WorkspaceConfig {
     pub disabled: Option<bool>,
     pub label: Option<String>,
     pub format: Option<String>,
+}
+
+/// Configuration for `[cship.git_branch]`: the git branch of the session's
+/// working directory, read from `.git/HEAD` without running `git`.
+///
+/// The key names match Starship's `[git_branch]`, so its settings carry over.
+#[derive(Debug, Deserialize, Default, JsonSchema)]
+pub struct GitBranchConfig {
+    /// When `true`, the module renders nothing.
+    pub disabled: Option<bool>,
+    /// Style for `$style`. Defaults to `"bold purple"`.
+    pub style: Option<String>,
+    /// Text for `$symbol`. Defaults to `"⎇ "`.
+    pub symbol: Option<String>,
+    /// Format for a branch. `$branch` is the branch name. Defaults to
+    /// `"[$symbol$branch]($style)"`.
+    pub format: Option<String>,
+    /// Format for a detached HEAD. `$branch` is the first 7 characters of the
+    /// commit hash. Defaults to `"[$symbol@$branch]($style)"`.
+    pub detached_format: Option<String>,
+    /// Longest branch name shown, in characters. A longer name is cut and ends
+    /// with `truncation_symbol`. Unset or `0` shows the whole name.
+    pub truncation_length: Option<usize>,
+    /// Text added to a truncated branch name. Defaults to `"…"`.
+    pub truncation_symbol: Option<String>,
 }
 
 /// Configuration for `[cship.usage_limits]`.
