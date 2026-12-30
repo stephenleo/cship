@@ -4,6 +4,7 @@ pub mod compactions;
 pub mod context_bar;
 pub mod context_window;
 pub mod cost;
+pub mod cycle_mode;
 pub mod effort;
 pub mod git_branch;
 pub mod model;
@@ -45,6 +46,7 @@ pub const ALL_NATIVE_MODULES: &[&str] = &[
     "cship.agent.name",
     "cship.effort",
     "cship.effort.level",
+    "cship.cycle_mode",
     "cship.cwd",
     "cship.session_id",
     "cship.transcript_path",
@@ -131,6 +133,8 @@ pub fn render_module(
         // Effort module — reasoning effort level display
         "cship.effort" => effort::render(ctx, cfg),
         "cship.effort.level" => effort::render_level(ctx, cfg),
+        // Cycle mode module: the agent's active mode (Antigravity's `cycle_mode`)
+        "cship.cycle_mode" => cycle_mode::render(ctx, cfg),
         // Session identity modules
         "cship.cwd" => session::render_cwd(ctx, cfg),
         "cship.session_id" => session::render_session_id(ctx, cfg),

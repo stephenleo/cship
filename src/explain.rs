@@ -180,6 +180,11 @@ fn is_disabled(name: &str, cfg: &crate::config::CshipConfig) -> bool {
             .as_ref()
             .and_then(|m| m.disabled)
             .unwrap_or(false),
+        "cycle_mode" => cfg
+            .cycle_mode
+            .as_ref()
+            .and_then(|m| m.disabled)
+            .unwrap_or(false),
         "cwd" | "session_id" | "transcript_path" | "version" | "output_style" => cfg
             .session
             .as_ref()
@@ -317,6 +322,10 @@ fn error_hint_for(
         "effort" => (
             "effort data absent — the active model may not support the effort parameter".into(),
             "The effort level appears only on models that support the reasoning-effort parameter. Switch to such a model, or adjust it mid-session with /effort.".into(),
+        ),
+        "cycle_mode" => (
+            "cycle_mode absent: the agent is in its default mode".into(),
+            "Nothing is wrong. Antigravity CLI sends cycle_mode only in plan, auto or accept-edits mode.".into(),
         ),
         "cwd" | "session_id" | "transcript_path" | "version" | "output_style" => (
             "session field absent from Claude Code context".into(),
@@ -467,6 +476,7 @@ fn config_section_for(module_name: &str, cfg: &crate::config::CshipConfig) -> &'
         "compactions" if cfg.compactions.is_some() => "[cship.compactions]",
         "agent" if cfg.agent.is_some() => "[cship.agent]",
         "effort" if cfg.effort.is_some() => "[cship.effort]",
+        "cycle_mode" if cfg.cycle_mode.is_some() => "[cship.cycle_mode]",
         "cwd" | "session_id" | "transcript_path" | "version" | "output_style"
             if cfg.session.is_some() =>
         {

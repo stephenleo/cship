@@ -18,6 +18,8 @@ pub struct CshipConfig {
     pub vim: Option<VimConfig>,
     pub agent: Option<AgentConfig>,
     pub effort: Option<EffortConfig>,
+    /// Configuration for the `[cship.cycle_mode]` section.
+    pub cycle_mode: Option<CycleModeConfig>,
     pub session: Option<SessionConfig>,
     pub workspace: Option<WorkspaceConfig>,
     /// Configuration for the `[cship.git_branch]` section.
@@ -333,6 +335,26 @@ pub struct EffortConfig {
     pub high_style: Option<String>,
     pub xhigh_style: Option<String>,
     pub max_style: Option<String>,
+}
+
+/// Configuration for `[cship.cycle_mode]`: the agent's active mode, from the
+/// top-level `cycle_mode` field Antigravity CLI sends.
+///
+/// Per-mode styles (`plan_style`, `auto_style`, `accept_edits_style`) are matched
+/// against the mode. When a per-mode style is unset, the base `style` is used,
+/// and when that is unset too, the mode's built-in default color.
+#[derive(Debug, Deserialize, Default, JsonSchema)]
+pub struct CycleModeConfig {
+    pub style: Option<String>,
+    pub symbol: Option<String>,
+    pub disabled: Option<bool>,
+    pub format: Option<String>,
+    /// Style for `plan` mode. Defaults to `"bold cyan"`.
+    pub plan_style: Option<String>,
+    /// Style for `auto` mode. Defaults to `"bold yellow"`.
+    pub auto_style: Option<String>,
+    /// Style for `accept-edits` mode. Defaults to `"bold purple"`.
+    pub accept_edits_style: Option<String>,
 }
 
 /// Configuration for session identity modules (cwd, session_id, transcript_path, etc.).

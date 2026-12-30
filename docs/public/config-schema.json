@@ -108,6 +108,17 @@
             }
           ]
         },
+        "cycle_mode": {
+          "description": "Configuration for the `[cship.cycle_mode]` section.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CycleModeConfig"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "session": {
           "anyOf": [
             {
@@ -918,6 +929,57 @@
           ]
         },
         "max_style": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "CycleModeConfig": {
+      "description": "Configuration for `[cship.cycle_mode]`: the agent's active mode, from the\ntop-level `cycle_mode` field Antigravity CLI sends.\n\nPer-mode styles (`plan_style`, `auto_style`, `accept_edits_style`) are matched\nagainst the mode. When a per-mode style is unset, the base `style` is used,\nand when that is unset too, the mode's built-in default color.",
+      "type": "object",
+      "properties": {
+        "style": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "symbol": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "disabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "format": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "plan_style": {
+          "description": "Style for `plan` mode. Defaults to `\"bold cyan\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "auto_style": {
+          "description": "Style for `auto` mode. Defaults to `\"bold yellow\"`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "accept_edits_style": {
+          "description": "Style for `accept-edits` mode. Defaults to `\"bold purple\"`.",
           "type": [
             "string",
             "null"

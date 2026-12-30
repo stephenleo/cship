@@ -1,0 +1,3 @@
+# Antigravity CLI: the active mode from agy's top-level `cycle_mode` field.
+[cship]
+lines = ["$cship.model | $cship.cycle_mode"]

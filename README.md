@@ -202,6 +202,7 @@ Everything in the [Claude Code status line documentation](https://code.claude.co
 | `$cship.compactions` | Context compactions this session, with `{auto}` / `{manual}` split (from the transcript) |
 | `$cship.agent` | Sub-agent name |
 | `$cship.effort` | Reasoning effort level (`low`/`medium`/`high`/`xhigh`/`max`) |
+| `$cship.cycle_mode` | Active agent mode (`plan`/`auto`/`accept-edits`), sent by Antigravity CLI |
 | `$cship.session` | Session identity info |
 | `$cship.workspace` | Workspace/project directory |
 | `$cship.git_branch` | Git branch of the session's directory, read from `.git/HEAD` (no Starship needed) |
@@ -226,7 +227,7 @@ cship also renders the status line of Google's [Antigravity CLI](https://antigra
 { "statusLine": { "type": "command", "command": "cship" } }
 ```
 
-Effort, cost, the Gemini quota (as `$cship.usage_limits`) and compactions are read from agy's own fields, and the Claude login is never used there. Setup details and differences from Claude Code: **https://cship.dev/antigravity**
+Effort, cost, the Gemini quota (as `$cship.usage_limits`), compactions and the active mode (as `$cship.cycle_mode`) are read from agy's own fields, and the Claude login is never used there. Setup details and differences from Claude Code: **https://cship.dev/antigravity**
 
 ## 🖥️ Claude Desktop app (experimental)
 
