@@ -494,6 +494,8 @@ Displays the git branch of the session's directory (`workspace.current_dir`, or 
 
 The field names match Starship's `[git_branch]`, so its `symbol`, `style` and truncation settings carry over.
 
+Repositories that store refs in the reftable format (`git init --ref-format=reftable`) are not read, and the module renders nothing there. Use Starship's `$git_branch` for those.
+
 ```toml
 [cship.git_branch]
 style             = "bold green"

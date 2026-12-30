@@ -73,8 +73,12 @@ pub fn render(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
     let style = git_cfg
         .and_then(|g| g.style.as_deref())
         .unwrap_or(DEFAULT_STYLE);
+    // Branch names come from a file in the repository, so strip control bytes
+    // the same way as the session JSON's strings, before truncating so they do
+    // not count toward `truncation_length`.
     let (value, fmt) = match head {
         Head::Branch(name) => {
+            let name = crate::ansi::sanitize_control(&name);
             let limit = git_cfg.and_then(|g| g.truncation_length).unwrap_or(0);
             let ellipsis = git_cfg
                 .and_then(|g| g.truncation_symbol.as_deref())
@@ -91,9 +95,6 @@ pub fn render(ctx: &Context, cfg: &CshipConfig) -> Option<String> {
             (sha, fmt)
         }
     };
-    // Branch names come from a file in the repository, so strip control bytes
-    // the same way as the session JSON's strings.
-    let value = crate::ansi::sanitize_control(&value);
     crate::format::apply_module_format(
         &branch_as_value(fmt),
         Some(&value),
@@ -110,7 +111,10 @@ fn lookup(_start: &Path) -> Lookup {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn lookup(start: &Path) -> Lookup {
-    let Some(dot_git) = find_dot_git(start) else {
+    // Resolve symlinks and `..` first, so a link into another repository finds
+    // that repository's `.git`, as git does.
+    let start = std::fs::canonicalize(start).unwrap_or_else(|_| start.to_path_buf());
+    let Some(dot_git) = find_dot_git(&start) else {
         return Lookup::NotRepo;
     };
     let head_path = match head_path(&dot_git) {
@@ -124,6 +128,13 @@ fn lookup(start: &Path) -> Lookup {
         }
     };
     match parse_head(&content) {
+        // A reftable repository keeps a stub `HEAD` naming this placeholder
+        // branch and stores the real one in `reftable/`, which cship does not
+        // read.
+        Some(Head::Branch(name)) if name == REFTABLE_STUB_BRANCH => Lookup::Unreadable(format!(
+            "{} is a reftable repository, which git_branch cannot read; use Starship's $git_branch",
+            dot_git.display()
+        )),
         Some(head) => Lookup::Found(head),
         None => Lookup::Unreadable(format!(
             "cannot parse {}: {:?}",
@@ -132,6 +143,10 @@ fn lookup(start: &Path) -> Lookup {
         )),
     }
 }
+
+/// The branch a reftable repository's stub `HEAD` points at.
+#[cfg(not(target_arch = "wasm32"))]
+const REFTABLE_STUB_BRANCH: &str = ".invalid";
 
 /// The first `.git` entry in `start` or one of its parents.
 fn find_dot_git(start: &Path) -> Option<PathBuf> {
@@ -461,5 +476,39 @@ mod tests {
         );
         assert_eq!(branch_as_value("$branch_x $branch"), "$branch_x $value");
         assert_eq!(branch_as_value("$value"), "$value");
+    }
+
+    #[test]
+    fn test_reftable_stub_head_renders_nothing() {
+        let repo = repo_with_head("ref: refs/heads/.invalid\n");
+        assert_eq!(render(&ctx_in(repo.path()), &plain_cfg()), None);
+    }
+
+    #[test]
+    fn test_control_bytes_do_not_count_toward_truncation() {
+        let repo = repo_with_head("ref: refs/heads/ab\u{7}\u{7}\u{7}cdef\n");
+        let cfg = CshipConfig {
+            git_branch: Some(GitBranchConfig {
+                symbol: Some(String::new()),
+                style: Some(String::new()),
+                truncation_length: Some(4),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        assert_eq!(render(&ctx_in(repo.path()), &cfg).as_deref(), Some("abcd…"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_symlink_into_another_repo_uses_that_repo() {
+        let outer = repo_with_head("ref: refs/heads/outer\n");
+        let inner = repo_with_head("ref: refs/heads/inner\n");
+        let link = outer.path().join("link");
+        std::os::unix::fs::symlink(inner.path(), &link).unwrap();
+        assert_eq!(
+            render(&ctx_in(&link), &plain_cfg()).as_deref(),
+            Some("inner")
+        );
     }
 }
