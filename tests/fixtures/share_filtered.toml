@@ -1,0 +1,14 @@
+# My status line
+[cship]
+lines = [
+  "$cship.model $directory",
+  "$cship.git_branch $cship.cost",
+]
+
+# Model
+[cship.model]
+symbol = "🤖 "
+style = "bold cyan" # inline comments stay
+
+[cship.cost]
+format = "[~$value?]($style)"

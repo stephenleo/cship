@@ -42,6 +42,8 @@ pub mod platform;
 pub mod playground;
 pub mod preset;
 pub mod renderer;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod share;
 pub mod terminal;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod uninstall;

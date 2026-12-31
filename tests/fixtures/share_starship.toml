@@ -1,0 +1,27 @@
+"$schema" = "https://starship.rs/config-schema.json"
+add_newline = false
+
+[directory]
+truncation_length = 3
+# A comment that belongs to the Starship settings.
+
+# My status line
+[cship]
+lines = [
+  "$cship.model $directory",
+  "$cship.git_branch $cship.cost",
+]
+
+[aws]
+disabled = true
+
+# Model
+[cship.model]
+symbol = "🤖 "
+style = "bold cyan" # inline comments stay
+
+[cship.cost]
+format = "[~$value?]($style)"
+
+[git_branch]
+symbol = "⎇ "
