@@ -12,7 +12,7 @@ import Playground from './.vitepress/theme/playground/Playground.vue'
 
 Edit a config below and see the statusline cship renders for a sample Claude Code session. The renderer is cship itself, compiled to WebAssembly, so the output matches what `cship` prints in your terminal for the same config and session JSON. Nothing you type leaves the page.
 
-Start from a [preset](/configuration#presets), pick a sample session, and use **Copy link** to share the result: the config is stored in the link itself.
+Start from a [preset](/configuration#presets), pick a sample session, and use **Copy link** to share the result: the config is stored in the link itself. To get such a link for the config you already use, run `cship share` in a terminal.
 
 <Playground />
 

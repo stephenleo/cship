@@ -24,6 +24,10 @@ enum Commands {
     ///
     /// Exits 1 when a check fails. Never writes any file.
     Doctor,
+    /// Print a cship.dev playground link with your config loaded.
+    ///
+    /// The config is in the URL fragment, so nothing is sent or written.
+    Share,
     /// Remove the cship binary, caches and status line entries (Claude Code, Codex, Antigravity CLI).
     Uninstall,
     /// Print the JSON schema for the `[cship]` config section (editor autocomplete).
@@ -97,6 +101,12 @@ fn main() {
         }
         Some(Commands::Doctor) => {
             let code = cship::doctor::run(cli.config.as_deref());
+            if code != 0 {
+                std::process::exit(code);
+            }
+        }
+        Some(Commands::Share) => {
+            let code = cship::share::run(cli.config.as_deref());
             if code != 0 {
                 std::process::exit(code);
             }

@@ -30,6 +30,16 @@ test('base64url round-trips UTF-8 text and uses only URL-safe characters', () =>
   assert.equal(toBase64Url('?>>'), 'Pz4-')
 })
 
+// The Rust tests check that `cship share` prints exactly this link.
+test("a `cship share` link decodes with the playground's decoder", () => {
+  const fixture = (name) =>
+    readFileSync(`${repoDir}tests/fixtures/${name}`, 'utf8').replace(/\r\n/g, '\n')
+  const [base, fragment] = fixture('share_url.txt').trim().split('#config=')
+  assert.equal(base, 'https://cship.dev/playground')
+  assert.equal(fromBase64Url(fragment), fixture('share_filtered.toml'))
+  assert.equal(fragment, toBase64Url(fixture('share_filtered.toml')))
+})
+
 test('cship config fences follow TomlBlock::is_cship_config', () => {
   assert.equal(isCshipConfigFence('toml'), true)
   assert.equal(isCshipConfigFence('TOML{2}'), true)
