@@ -286,6 +286,21 @@ fn effective_lines(lines: &[String], cfg: &CshipConfig) -> Vec<String> {
     }
 }
 
+/// The `$` token names in `cfg`'s layout, without the `$` and in order, as the
+/// renderer reads them. `$fill` is layout only, so it is left out.
+pub(crate) fn layout_token_names(cfg: &CshipConfig) -> Vec<String> {
+    effective_lines(cfg.lines.as_deref().unwrap_or(&[]), cfg)
+        .iter()
+        .flat_map(|line| parse_line(line))
+        .filter_map(|token| match token {
+            Token::Native(name) | Token::Passthrough(name) => Some(name),
+            Token::StarshipPrompt => Some("starship_prompt".to_string()),
+            Token::OmpPrompt => Some("omp_prompt".to_string()),
+            Token::Literal(_) | Token::StyledSpan { .. } | Token::Fill => None,
+        })
+        .collect()
+}
+
 pub fn render(lines: &[String], ctx: &Context, cfg: &CshipConfig) -> String {
     effective_lines(lines, cfg)
         .iter()

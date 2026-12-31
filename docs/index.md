@@ -246,6 +246,14 @@ cship explain
 
 This shows each module's current rendered value, the config file path in use, and any warnings about missing data or misconfiguration.
 
+To show someone your status line, run `cship share`. It prints a [playground](/playground) link with your config loaded, which they can open, edit and copy:
+
+```sh
+cship share
+```
+
+It looks for the config in the current directory and its parents, then for the global one (`--config <path>` overrides this), and keeps only the `[cship]` and `[cship.*]` tables, so your other Starship settings stay out of the link. The config is stored in the URL fragment, which browsers don't send to the server. Anyone with the link can read it, so remove anything private first. Modules the [playground can't render](/playground#limits) are named in a note on stderr, so `cship share` can be piped into a clipboard tool.
+
 To check the installed binary version:
 
 ```sh
