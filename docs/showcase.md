@@ -378,7 +378,7 @@ critical_style     = "bold fg:#f7768e"
 
 Have a beautiful CShip setup? Share it with the community!
 
-The quickest way is the **[Share your statusline](https://github.com/stephenleo/cship/issues/new?template=showcase.yml)** form. It asks for a screenshot, your config, your terminal and your font. We may pick entries for this page or turn them into a built-in preset.
+The quickest way is the **[Share your statusline](https://github.com/stephenleo/cship/issues/new?template=showcase.yml)** form. It asks for a screenshot, the link `cship share` prints for your config, your terminal and your font. We may pick entries for this page or turn them into a built-in preset.
 
 You can also open a pull request to [stephenleo/cship](https://github.com/stephenleo/cship) that adds your config to this page.
 

@@ -17,9 +17,9 @@ body:
   - type: textarea
     id: config
     attributes:
-      label: Your cship.toml
-      description: The full config, so others can copy it. Remove anything private first.
-      render: toml
+      label: Your `cship share` link
+      description: Run `cship share` and paste the link it prints, so others can try your config and copy it. The link holds your whole cship config, so remove anything private first. If your cship has no `share` command, paste your config instead.
+      placeholder: https://cship.dev/playground#config=...
     validations:
       required: true
   - type: textarea

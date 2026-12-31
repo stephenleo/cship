@@ -97,6 +97,7 @@ fn cship_tables(raw: &str, dedicated: bool) -> anyhow::Result<Option<String>> {
     if others.is_empty() {
         return Ok(Some(raw.to_string()));
     }
+    let after_dropped = headers_after_dropped_content(&doc);
     for key in &others {
         doc.remove(key);
     }
@@ -105,25 +106,78 @@ fn cship_tables(raw: &str, dedicated: bool) -> anyhow::Result<Option<String>> {
     if let Some((key, item)) = doc.as_table_mut().get_key_value_mut("cship") {
         drop_detached_key_comments(key, item);
         if let Some(table) = item.as_table_mut() {
-            drop_detached_comments(table);
+            drop_detached_comments(table, &after_dropped);
         }
     }
     Ok(Some(format!("{}\n", doc.to_string().trim())))
 }
 
+/// The positions of the `[cship…]` headers whose leading comments touch content
+/// that is dropped: the header before them is not a cship one, or they are the
+/// first header and the top of the file has non-cship keys. A comment block
+/// with no blank line between it and such a header may belong to the dropped
+/// content, so none of it is kept.
+fn headers_after_dropped_content(doc: &toml_edit::DocumentMut) -> Vec<isize> {
+    fn collect(item: &toml_edit::Item, cship: bool, out: &mut Vec<(isize, bool)>) {
+        let mut visit = |table: &toml_edit::Table| {
+            if let Some(position) = table.position()
+                && !table.is_implicit()
+                && !table.is_dotted()
+            {
+                out.push((position, cship));
+            }
+            for (_, child) in table.iter() {
+                collect(child, cship, out);
+            }
+        };
+        match item {
+            toml_edit::Item::Table(table) => visit(table),
+            toml_edit::Item::ArrayOfTables(array) => array.iter().for_each(visit),
+            _ => {}
+        }
+    }
+    let mut headers = Vec::new();
+    for (key, item) in doc.iter() {
+        collect(item, key == "cship", &mut headers);
+    }
+    headers.sort_unstable();
+    let root_has_other_keys = doc
+        .iter()
+        .any(|(key, item)| key != "cship" && !item.is_table() && !item.is_array_of_tables());
+    headers
+        .iter()
+        .enumerate()
+        .filter(|&(i, &(_, cship))| {
+            let previous_dropped = match i.checked_sub(1) {
+                Some(previous) => !headers[previous].1,
+                None => root_has_other_keys,
+            };
+            cship && previous_dropped
+        })
+        .map(|(_, &(position, _))| position)
+        .collect()
+}
+
 /// A table header's leading comments include any left at the end of the table
 /// before it, which may have been dropped.
-fn drop_detached_comments(table: &mut toml_edit::Table) {
-    keep_attached_comment(table.decor_mut());
+fn drop_detached_comments(table: &mut toml_edit::Table, after_dropped: &[isize]) {
+    let strict = table.position().is_some_and(|p| after_dropped.contains(&p));
+    keep_attached_comment(table.decor_mut(), strict);
     for (_, item) in table.iter_mut() {
-        if let Some(child) = item.as_table_mut() {
-            drop_detached_comments(child);
+        match item {
+            toml_edit::Item::Table(child) => drop_detached_comments(child, after_dropped),
+            toml_edit::Item::ArrayOfTables(array) => array
+                .iter_mut()
+                .for_each(|child| drop_detached_comments(child, after_dropped)),
+            _ => {}
         }
     }
 }
 
 /// The same for a `cship` written without a header, as `cship = { … }` or as
 /// dotted keys (`cship.lines = …`), where the comments are in front of a key.
+/// The key before it may have been dropped, so only a comment block set off by
+/// a blank line is kept.
 fn drop_detached_key_comments(mut key: toml_edit::KeyMut, item: &mut toml_edit::Item) {
     match item.as_table_mut() {
         Some(table) if table.is_dotted() => {
@@ -131,23 +185,29 @@ fn drop_detached_key_comments(mut key: toml_edit::KeyMut, item: &mut toml_edit::
                 drop_detached_key_comments(key, item);
             }
         }
-        _ => keep_attached_comment(key.leaf_decor_mut()),
+        _ => keep_attached_comment(key.leaf_decor_mut(), true),
     }
 }
 
 /// Keep only the comment block directly above, the one with no blank line in
-/// between.
-fn keep_attached_comment(decor: &mut toml_edit::Decor) {
+/// between. With `strict`, a block that is not set off by a blank line from
+/// what comes before is dropped too, since it may belong to dropped content.
+fn keep_attached_comment(decor: &mut toml_edit::Decor, strict: bool) {
     let Some(prefix) = decor.prefix().and_then(|p| p.as_str()) else {
         return;
     };
     let lines: Vec<&str> = prefix.split_inclusive('\n').collect();
     // The last piece has no newline when it is the indentation of what follows.
     let blank = |line: &&str| line.ends_with('\n') && line.trim().is_empty();
-    if let Some(blank) = lines.iter().rposition(blank) {
-        let attached = format!("\n{}", lines[blank + 1..].concat());
-        decor.set_prefix(attached);
-    }
+    let kept = match lines.iter().rposition(blank) {
+        Some(blank) => lines[blank + 1..].concat(),
+        None if strict && prefix.contains('#') => {
+            let indent = lines.last().filter(|line| !line.ends_with('\n'));
+            indent.copied().unwrap_or_default().to_string()
+        }
+        None => return,
+    };
+    decor.set_prefix(format!("\n{kept}"));
 }
 
 /// The layout's tokens that render nothing in the browser: Starship and Oh My
@@ -230,6 +290,47 @@ mod tests {
         assert_eq!(
             filtered(raw, false).unwrap(),
             "# Mine\ncship = { lines = [] }\n"
+        );
+    }
+
+    /// A comment at the end of a dropped table, with no blank line before the
+    /// next `[cship…]` header, may be a commented-out secret.
+    #[test]
+    fn test_comments_touching_a_dropped_table_are_not_shared() {
+        let raw =
+            "[aws]\ndisabled = true\n# access_key = \"AKIA\"\n[cship.model]\nstyle = \"bold\"\n";
+        assert_eq!(
+            filtered(raw, false).unwrap(),
+            "[cship.model]\nstyle = \"bold\"\n"
+        );
+
+        let raw = "[cship]\nlines = []\n\n[aws]\n# key = \"s\"\n[cship.model]\nstyle = \"bold\"\n";
+        assert_eq!(
+            filtered(raw, false).unwrap(),
+            "[cship]\nlines = []\n\n[cship.model]\nstyle = \"bold\"\n"
+        );
+
+        // Top-level Starship keys come before the first header.
+        let raw = "add_newline = false\n# token = \"s\"\n[cship]\nlines = []\n";
+        assert_eq!(filtered(raw, false).unwrap(), "[cship]\nlines = []\n");
+
+        let raw = "[aws]\n# key = \"s\"\n[[cship.custom]]\nname = \"x\"\n";
+        assert_eq!(
+            filtered(raw, false).unwrap(),
+            "[[cship.custom]]\nname = \"x\"\n"
+        );
+
+        let raw = "add_newline = false\n# token = \"s\"\ncship.lines = []\n";
+        assert_eq!(filtered(raw, false).unwrap(), "cship.lines = []\n");
+    }
+
+    /// Between two cship headers, a comment directly above the second is kept.
+    #[test]
+    fn test_comments_between_cship_tables_are_kept() {
+        let raw = "[aws]\nx = 1\n\n[cship]\nlines = []\n# Model\n[cship.model]\nstyle = \"bold\"\n";
+        assert_eq!(
+            filtered(raw, false).unwrap(),
+            "[cship]\nlines = []\n# Model\n[cship.model]\nstyle = \"bold\"\n"
         );
     }
 
