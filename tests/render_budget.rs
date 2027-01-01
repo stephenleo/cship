@@ -45,7 +45,13 @@ fn config_with(extra: &[&str]) -> String {
         .chain(extra)
         .map(|row| format!("  {row:?},\n"))
         .collect();
-    format!("[cship]\nlines = [\n{}]\n", rows.concat())
+    // An all-day peak window, so `$cship.peak_usage` renders the same whatever
+    // the time of day and a run that crosses 07:00 or 17:00 Pacific still
+    // gives identical output on every render.
+    format!(
+        "[cship]\nlines = [\n{}]\n\n[cship.peak_usage]\nstart_hour = 0\nend_hour = 24\n",
+        rows.concat()
+    )
 }
 
 struct Case {
@@ -176,6 +182,9 @@ fn release_binary_renders_within_budget() {
             expect: &[
                 "Opus",
                 "security-reviewer",
+                // Compactions read the transcript, and peak_usage the clock.
+                "↻ 2",
+                "Peak",
                 "$0.01",
                 "15234",
                 "test-session-id",
@@ -185,7 +194,7 @@ fn release_binary_renders_within_budget() {
             name: "offline modules + git_branch",
             config: config_with(&["$cship.git_branch"]),
             stdin: session_json(&transcript, Some(&repo.join("src"))),
-            expect: &["Opus", "security-reviewer", "bench-branch"],
+            expect: &["Opus", "security-reviewer", "↻ 2", "bench-branch"],
         },
     ];
 
