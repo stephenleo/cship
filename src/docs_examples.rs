@@ -9,7 +9,7 @@
 //! ```` ```toml [~/.codex/config.toml] ````. Every other block must have a
 //! `cship` table (or only the top-level `"$schema"` key).
 //!
-//! `tests/cli.rs` renders the complete examples (those with `[cship] lines`)
+//! `tests/docs.rs` renders the complete examples (those with `[cship] lines`)
 //! through the built binary.
 
 use crate::config::{CshipConfig, parse_cship_toml, schema_json};

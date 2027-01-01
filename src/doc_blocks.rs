@@ -1,7 +1,7 @@
 //! Test-only helpers for reading the ```` ```toml ```` blocks in the docs.
 //!
 //! Used by the preset tests, the docs example tests (`src/docs_examples.rs`)
-//! and the render check in `tests/cli.rs`, which includes this file with
+//! and the render check in `tests/docs.rs`, which includes this file with
 //! `#[path]`. Keep it free of `crate::` paths so that include keeps working.
 
 /// `text` with CRLF line endings turned into LF. Git on Windows checks

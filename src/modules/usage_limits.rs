@@ -221,7 +221,7 @@ fn full_data_eligible(ctx: &Context) -> bool {
 /// Three independent layers keep this from touching real credentials/network
 /// where it shouldn't: `full_data_eligible` gates on `transcript_path` (this
 /// function, both real and test contexts); the integration test harness
-/// (`tests/cli.rs`) isolates `CLAUDE_HOME` so `get_oauth_token()` can't find
+/// (`tests/common/mod.rs`) isolates `CLAUDE_HOME` so `get_oauth_token()` can't find
 /// a real credential even when `transcript_path` is set; and `#[cfg(test)]`
 /// replaces this whole function with a stub for `cargo test --lib`, since
 /// `get_oauth_token()` reads whatever the *host machine* running unit tests
