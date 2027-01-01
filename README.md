@@ -44,7 +44,7 @@ Each of these projects does some things cship does not; the table covers the poi
 
 ### Key features
 - 🎨 Fully Customizable: configure every module with Starship-compatible TOML. Colors, symbols and thresholds are all yours.
-- ⚡ Blazing Fast: written in Rust with a ≤10ms render budget.
+- ⚡ Blazing Fast: written in Rust with a ≤10ms render budget that CI checks on every pull request. A render of every offline module, as a spawned process, takes a median of 1.8 ms on a 4-vCPU Intel Xeon (2.1 GHz) Linux VM.
 - 🔌 Starship Passthrough: embed any [Starship](https://starship.rs) module (git_branch, directory, language runtimes) right next to native cship modules.
 - 💰 Session Insights: track cost, context window usage, API limits, vim mode, agent name, and more from Claude Code's live JSON feed, each with its own warn and critical thresholds and colors.
 
