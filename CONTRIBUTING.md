@@ -41,8 +41,33 @@ See the non-negotiable code patterns in `CLAUDE.md`.
 
 - Create `src/modules/{name}.rs` and update `src/modules/mod.rs`. If the module needs config fields, also add a struct to `src/config.rs`.
 - Module signature: `pub fn render(ctx: &Context, cfg: &CshipConfig) -> Option<String>`
+- Add the module's end-to-end tests to `tests/render.rs` (see [Where tests go](#where-tests-go)).
 - All config structs go in `src/config.rs` with `#[derive(Debug, Deserialize, Default)]` and `pub Option<T>` fields.
 - Absent data → explicit `match` + `tracing::warn!` + `None`. Disabled flag → silent `None`. (Exception: `context_bar` renders an empty bar with `tracing::debug!` when context data is absent — this is intentional UX. Likewise `usage_limits` hides the 5h or 7d window with `tracing::debug!` when the account has none (stdin omits it, or the usage API returns `null` for it), since that is a normal plan state. A window key missing from the usage API response, or a window stdin omits while the usage API has a reading for it, still logs `tracing::warn!`. `cycle_mode` returns `None` with `tracing::debug!` when stdin omits `cycle_mode`, since that means the agent is in its default mode, and `git_branch` does the same outside a git repository.)
+
+## Where tests go
+
+Unit tests sit next to the code in `src/`. End-to-end tests run the `cship` binary and live in `tests/`, one file per area:
+
+| File | Covers |
+|------|--------|
+| `tests/cli_basics.rs` | Exit codes, `--version`, `--config`, `config-schema`, and the `cargo binstall` release metadata |
+| `tests/render.rs` | The rendering pipeline and layout (rows, format strings, `$fill`) and the vim, agent, effort, session, workspace and git_branch modules |
+| `tests/render_cost_context.rs` | The cost, context window, context bar and compactions modules |
+| `tests/usage_limits.rs` | The usage_limits and account modules, including third-party API providers |
+| `tests/passthrough.rs` | Starship passthrough, its cache and `CSHIP_*` variables, and `$omp_prompt` |
+| `tests/explain.rs` | `cship explain` |
+| `tests/doctor.rs` | `cship doctor` |
+| `tests/uninstall.rs` | `cship uninstall` |
+| `tests/preset.rs` | `cship preset` |
+| `tests/share.rs` | `cship share` |
+| `tests/codex.rs` | The Codex MCP server and Codex setup |
+| `tests/antigravity.rs` | Antigravity CLI (`agy`) input |
+| `tests/docs.rs` | Complete docs examples and the playground render entry point |
+
+Shared helpers are in `tests/common/mod.rs`: the `cship()` command builder with its isolated config dir, `write_in`, `read_json`, `doctor_home`, and the `run_doctor*` and `run_uninstall*` runners. Look there before writing a new helper, and move a helper there once a second file needs it. Each test file declares `mod common;`. Tests run from the crate root, so fixtures are read as `tests/fixtures/<name>`.
+
+A new native module's end-to-end tests go in `tests/render.rs`, or in `tests/render_cost_context.rs` or `tests/usage_limits.rs` when the module belongs with those. A new subcommand gets its own `tests/<subcommand>.rs`. Keep each file under about 800 lines, and split it by area when it grows past that.
 
 ## Updating documentation
 
