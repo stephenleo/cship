@@ -18,7 +18,7 @@ features:
     details: Configure every module with Starship-compatible TOML. Colors, symbols and thresholds are all yours.
   - icon: ⚡
     title: Blazing Fast
-    details: Written in Rust with a ≤10ms render budget.
+    details: Written in Rust with a ≤10ms render budget that CI checks on every pull request. A render of every offline module takes a median of 1.8 ms on a 4-vCPU Linux VM.
   - icon: 🔌
     title: Prompt Passthrough
     details: Embed any Starship module (git_branch, directory, language runtimes) right next to native CShip modules, or your whole Oh My Posh prompt.

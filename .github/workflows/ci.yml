@@ -62,6 +62,9 @@ jobs:
         run: cargo test
       - name: Release build
         run: cargo build --release
+      - name: Render time budget (median must stay under 10 ms)
+        if: matrix.os == 'ubuntu-latest'
+        run: cargo test --release --test render_budget -- --ignored --nocapture
       - name: Check config schema is up to date
         if: matrix.os == 'ubuntu-latest'
         run: cargo run --release -- config-schema | diff - docs/public/config-schema.json

@@ -26,6 +26,8 @@ cargo build --release
 
 If any of these fail locally, they will fail in CI. Fix them before opening a PR.
 
+CI on ubuntu also checks the render budget: it times 250 renders of the release binary and fails when the median is over 10 ms. Run it locally with `cargo test --release --test render_budget -- --ignored --nocapture`, which prints the median, p90, p95 and max for each case.
+
 ## Adding a new module
 
 ### BMAD (Recommended)
