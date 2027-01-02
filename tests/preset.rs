@@ -134,3 +134,127 @@ fn test_preset_force_requires_output() {
         .failure()
         .stdout("");
 }
+
+// ── cship preset --preview ────────────────────────────────────────────────────
+
+/// Run `cship preset <args>` from an empty `home`, with `PATH` set to `home/bin`.
+fn preview(home: &std::path::Path, args: &[&str]) -> String {
+    let output = cship()
+        .arg("preset")
+        .args(args)
+        .current_dir(home)
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("CLAUDE_HOME", home)
+        .env("PATH", home.join("bin"))
+        .env_remove("CSHIP_ACCOUNT")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    String::from_utf8(output.stdout).unwrap()
+}
+
+/// `text` without its SGR color sequences.
+fn plain(text: &str) -> String {
+    let mut parts = text.split('\x1b');
+    let mut out = parts.next().unwrap_or("").to_string();
+    for part in parts {
+        out.push_str(part.split_once('m').map_or(part, |(_, rest)| rest));
+    }
+    out
+}
+
+/// The lines printed for `name`: from its heading to the next blank line.
+fn section<'a>(text: &'a str, name: &str) -> Vec<&'a str> {
+    let heading = format!("{name}  ");
+    text.lines()
+        .skip_while(|l| !l.starts_with(&heading))
+        .take_while(|l| !l.is_empty())
+        .collect()
+}
+
+#[test]
+fn test_preset_preview_renders_one_preset_with_the_sample_session() {
+    let home = tempfile::tempdir().unwrap();
+    let stdout = plain(&preview(home.path(), &["minimal", "--preview"]));
+    assert_eq!(
+        stdout,
+        "minimal  One row: model, cost and context bar with named-colour thresholds.\n\
+         Sonnet  $0.00  ░░░░░░░░░░ 6%\n\n"
+    );
+    assert_eq!(
+        std::fs::read_dir(home.path()).unwrap().count(),
+        0,
+        "a preview writes no file"
+    );
+}
+
+#[test]
+fn test_preset_preview_renders_every_preset_and_names_missing_starship() {
+    let home = tempfile::tempdir().unwrap();
+    let stdout = plain(&preview(home.path(), &["--preview"]));
+    let note = "(starship is not on PATH, so its part of this preset is empty)";
+    for name in PRESET_NAMES {
+        let lines = section(&stdout, name);
+        assert!(lines.len() >= 2, "no rows for {name}: {stdout}");
+        let body = lines[1..].join("\n");
+        assert!(body.contains("Sonnet"), "{name}: {body}");
+        let currency = if name == "cost-guardian" { "£" } else { "$" };
+        assert!(body.contains(&format!("{currency}0.00")), "{name}: {body}");
+        assert!(body.contains('░') || body.contains('○'), "{name}: {body}");
+        // These three lay out native modules only.
+        let needs_starship = !["minimal", "cost-guardian", "material-hex"].contains(&name);
+        assert_eq!(lines.contains(&note), needs_starship, "{name}: {body}");
+    }
+    assert_eq!(
+        std::fs::read_dir(home.path()).unwrap().count(),
+        0,
+        "a preview writes no file"
+    );
+}
+
+/// Starship runs when it is on `PATH`, in the directory the preview was started
+/// from: the sample session's directory does not exist.
+#[cfg(unix)]
+#[test]
+fn test_preset_preview_runs_starship_when_on_path() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = tempfile::tempdir().unwrap();
+    common::write_in(
+        home.path(),
+        "bin/starship",
+        "#!/bin/sh\nprintf 'fake-%s:%s' \"$2\" \"${PWD##*/}\"\n",
+    );
+    std::fs::set_permissions(
+        home.path().join("bin/starship"),
+        std::fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let stdout = plain(&preview(home.path(), &["git-aware", "--preview"]));
+    let here = home.path().file_name().unwrap().to_str().unwrap();
+    assert!(
+        stdout.contains(&format!("fake-directory:{here}")),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("is not on PATH"), "{stdout}");
+}
+
+#[test]
+fn test_preset_preview_cannot_write_or_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cship.toml");
+    for args in [
+        vec!["minimal", "--preview", "-o", path.to_str().unwrap()],
+        vec!["--preview", "-o", path.to_str().unwrap()],
+        vec!["--preview", "--list"],
+    ] {
+        cship()
+            .arg("preset")
+            .args(&args)
+            .assert()
+            .failure()
+            .stdout("")
+            .stderr(predicate::str::contains("cannot be used with"));
+    }
+    assert!(!path.exists());
+}

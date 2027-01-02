@@ -29,6 +29,8 @@ cship ships complete configs you can start from. `default` is the starter config
 cship preset --list                                # names and one-line descriptions
 cship preset tokyo-night                           # print a preset to the terminal
 cship preset tokyo-night -o ~/.config/cship.toml   # write it to a file
+cship preset --preview                             # render every preset in your terminal
+cship preset tokyo-night --preview                 # render one
 ```
 
 | Preset | Description |
@@ -45,6 +47,7 @@ cship preset tokyo-night -o ~/.config/cship.toml   # write it to a file
 | Option | Description |
 |--------|-------------|
 | `-l`, `--list` | List the presets instead of printing one. |
+| `--preview` | Render the named preset, or every preset without a name, with the sample session `cship explain` embeds, under its name and description (newer than cship 3.0.0). Usage limits and the account stay empty: no credential is read and no usage API is called. Starship and Oh My Posh run in the current directory when they are on `PATH`; when one is missing, a line under the preset names it. Cannot be combined with `--output` or `--list`. |
 | `-o`, `--output <PATH>` | Write the preset to `PATH` instead of printing it. Missing parent directories are created. |
 | `--force` | With `--output`, replace an existing file. The old file is first copied to `<PATH>.cship-backup-<unix-timestamp>`, with a `-1`, `-2`, ... suffix if that name is taken, so an earlier backup is never overwritten. If `PATH` is a symlink, the file it points to is replaced and the link is kept. Without `--force`, an existing file is left unchanged and the command exits with status 1. |
 

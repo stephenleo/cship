@@ -1,4 +1,4 @@
-//! `cship preset`: print or write one of the built-in configs.
+//! `cship preset`: print, preview or write one of the built-in configs.
 //!
 //! Each preset is a complete `cship.toml` under `presets/`, embedded at build
 //! time. The installers write `default` as the starter config; the others are
@@ -79,6 +79,76 @@ pub fn list() -> String {
         .map(|p| format!("{:<width$}  {}", p.name, p.description()))
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// `cship preset [name] --preview`: print each preset's name and description,
+/// then its rows rendered with the sample session `cship explain` embeds.
+///
+/// The preview reads no credential, calls no usage API and writes no cache.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn preview(name: Option<&str>) {
+    let ctx = preview_context();
+    for preset in PRESETS.iter().filter(|p| name.is_none_or(|n| n == p.name)) {
+        println!("{}  {}", preset.name, preset.description());
+        let cfg = preview_config(preset);
+        let lines = cfg.lines.as_deref().unwrap_or(&[]);
+        let rows = crate::renderer::render(lines, &ctx, &cfg);
+        if !rows.is_empty() {
+            println!("{rows}");
+        }
+        for tool in missing_tools(&cfg) {
+            println!("({tool} is not on PATH, so its part of this preset is empty)");
+        }
+        println!();
+    }
+}
+
+/// The embedded sample session, adjusted for a preview.
+#[cfg(not(target_arch = "wasm32"))]
+fn preview_context() -> crate::context::Context {
+    let mut ctx: crate::context::Context = serde_json::from_str(crate::explain::SAMPLE_CONTEXT)
+        .expect("embedded sample_context.json must be valid — this is a compile-time guarantee");
+    // No transcript: nothing reads or writes the passthrough cache, and the
+    // usage limits and account lookups are not tied to a session.
+    ctx.transcript_path = None;
+    // The sample directory does not exist, so Starship and Oh My Posh could not
+    // start there. Run them where the preview was started instead.
+    let here = std::env::current_dir()
+        .ok()
+        .map(|dir| dir.to_string_lossy().into_owned());
+    if let Some(workspace) = ctx.workspace.as_mut() {
+        workspace.current_dir = here.clone();
+    }
+    ctx.cwd = here;
+    ctx
+}
+
+/// The preset's config, with everything that needs the user's login turned off.
+#[cfg(not(target_arch = "wasm32"))]
+fn preview_config(preset: &Preset) -> crate::config::CshipConfig {
+    let mut cfg = crate::config::parse_cship_toml(preset.toml)
+        .expect("built-in presets parse — checked by a unit test");
+    cfg.usage_limits
+        .get_or_insert_with(Default::default)
+        .stdin_only = Some(true);
+    cfg.account.get_or_insert_with(Default::default).disabled = Some(true);
+    cfg
+}
+
+/// The prompt tools `cfg`'s layout needs that are not on `PATH`.
+#[cfg(not(target_arch = "wasm32"))]
+fn missing_tools(cfg: &crate::config::CshipConfig) -> Vec<&'static str> {
+    let tokens = crate::renderer::layout_token_names(cfg);
+    // Every token that is neither native nor Oh My Posh is a Starship one.
+    let needs_starship = tokens
+        .iter()
+        .any(|t| t != "omp_prompt" && !t.starts_with("cship."));
+    let needs_omp = tokens.iter().any(|t| t == "omp_prompt");
+    [("starship", needs_starship), ("oh-my-posh", needs_omp)]
+        .into_iter()
+        .filter(|&(tool, needed)| needed && crate::doctor::resolve_program(tool).is_none())
+        .map(|(tool, _)| tool)
+        .collect()
 }
 
 /// Run the subcommand for a preset name already validated by the CLI parser.

@@ -27,7 +27,7 @@ cship explain                                    # preview every module against 
 
 Then open a new Claude Code session. The installer adds the cship `statusLine` to `~/.claude/settings.json` when that file exists (on Windows it also creates the file when `~/.claude` exists); otherwise it prints the line to add yourself. On Windows run `irm https://cship.dev/install.ps1 | iex`; with a Rust toolchain, `cargo install cship`. Details are under [Install](#-install).
 
-To try a different look, `cship preset --list` names the built-in configs and `cship preset tokyo-night -o ~/.config/cship.toml --force` switches to one (the old file is backed up first). `cship preset` needs cship 2.1.0 or later; check with `cship --version`.
+To try a different look, `cship preset --list` names the built-in configs and `cship preset tokyo-night -o ~/.config/cship.toml --force` switches to one (the old file is backed up first). `cship preset` needs cship 2.1.0 or later; check with `cship --version`. To compare the looks first, `cship preset --preview` renders every preset in your terminal with a sample session (newer than 3.0.0).
 
 ## 🤔 Why cship?
 

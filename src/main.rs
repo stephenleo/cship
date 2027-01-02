@@ -44,20 +44,23 @@ enum Commands {
         #[arg(long, value_name = "PATH")]
         codex_home: Option<PathBuf>,
     },
-    /// Print or write a built-in config (`cship preset --list` shows them).
+    /// Print, preview or write a built-in config (`cship preset --list` shows them).
     ///
     /// Example: cship preset tokyo-night -o ~/.config/cship.toml
     Preset {
-        /// Preset to print or write.
+        /// Preset to print, preview or write.
         #[arg(
             value_parser = preset_names(),
-            required_unless_present = "list",
+            required_unless_present_any = ["list", "preview"],
             conflicts_with = "list"
         )]
         name: Option<String>,
         /// List the presets with a one-line description each.
         #[arg(short = 'l', long)]
         list: bool,
+        /// Render the preset (every preset without a name) with a sample session.
+        #[arg(long, conflicts_with_all = ["list", "output"])]
+        preview: bool,
         /// Write the preset to this file instead of printing it.
         #[arg(short = 'o', long, value_name = "PATH")]
         output: Option<PathBuf>,
@@ -133,6 +136,7 @@ fn main() {
         Some(Commands::Preset {
             name,
             list,
+            preview,
             output,
             force,
         }) => {
@@ -140,7 +144,11 @@ fn main() {
                 println!("{}", cship::preset::list());
                 return;
             }
-            // clap requires a name unless --list is given.
+            if preview {
+                cship::preset::preview(name.as_deref());
+                return;
+            }
+            // clap requires a name unless --list or --preview is given.
             let name = name.unwrap_or_default();
             let code = cship::preset::run(&name, output.as_deref(), force);
             if code != 0 {
