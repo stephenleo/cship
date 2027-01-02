@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [3.1.0] - 2027-01-03
+
 ### Added
 - Added `cship preset --preview`, which renders every built-in preset in your terminal, each under its name and description, and `cship preset <name> --preview`, which renders one. It uses the sample session that `cship explain` embeds, reads no credential, calls no usage API and writes no cache, so usage limits and the account stay empty. Starship and Oh My Posh run in the current directory when they are on `PATH`; when one is missing, a line under the preset names it. `--preview` cannot be combined with `-o` or `--list` ([#287](https://github.com/stephenleo/cship/issues/287))
 - Added `cship share`, which prints a `https://cship.dev/playground#config=…` link with your config loaded, so a status line can be shared as one line of text. It looks for the config in the current directory and its parents, then for the global one, or takes `--config`. It keeps only the `[cship]` and `[cship.*]` tables, so other Starship settings are not in the link, and a `cship.toml` without a `[cship]` table is shared whole. Modules the playground can't render are named in a note on stderr. It makes no network request and writes no file, and it exits with 1 when there is no config or it does not parse. A comment is left out when it may belong to a dropped setting, so a commented-out key at the end of another table is not put in the link. The showcase issue form now asks for this link ([#281](https://github.com/stephenleo/cship/issues/281))
