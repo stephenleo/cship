@@ -1,6 +1,6 @@
 //! `cship explain` subcommand — shows each native module's rendered value and config source.
 
-const SAMPLE_CONTEXT: &str = include_str!("sample_context.json");
+pub(crate) const SAMPLE_CONTEXT: &str = include_str!("sample_context.json");
 const SAMPLE_CONTEXT_PATH: &str = ".config/cship/sample-context.json";
 /// Hint for data Claude Code sends on every render: when it is missing, the
 /// usual cause is that cship is not wired as the status line.

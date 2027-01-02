@@ -520,7 +520,7 @@ fn check_binary(host: &str, program: &str) -> Check {
 
 /// Where a host finds `program`: a path (with `~` expanded) when it holds a
 /// separator, else the first match on `PATH` (with `PATHEXT` on Windows).
-fn resolve_program(program: &str) -> Option<PathBuf> {
+pub(crate) fn resolve_program(program: &str) -> Option<PathBuf> {
     if program.is_empty() {
         return None;
     }
