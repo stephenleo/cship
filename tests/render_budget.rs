@@ -47,7 +47,9 @@ fn config_with(extra: &[&str]) -> String {
         .collect();
     // An all-day peak window, so `$cship.peak_usage` renders the same whatever
     // the time of day and a run that crosses 07:00 or 17:00 Pacific still
-    // gives identical output on every render.
+    // gives identical output on every render. Peak hours are weekdays only
+    // (Pacific) and no config widens that, so the indicator is hidden on
+    // weekends and the expect lists below do not check for it.
     format!(
         "[cship]\nlines = [\n{}]\n\n[cship.peak_usage]\nstart_hour = 0\nend_hour = 24\n",
         rows.concat()
@@ -182,9 +184,8 @@ fn release_binary_renders_within_budget() {
             expect: &[
                 "Opus",
                 "security-reviewer",
-                // Compactions read the transcript, and peak_usage the clock.
+                // Compactions read the transcript.
                 "↻ 2",
-                "Peak",
                 "$0.01",
                 "15234",
                 "test-session-id",
